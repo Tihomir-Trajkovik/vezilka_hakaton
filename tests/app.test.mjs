@@ -574,12 +574,34 @@ test('document extraction parses uploaded PDF and TXT files and generator accept
   assert.match(pdfRes.body.text, /EduAI Curriculum PDF/);
   assert.equal(pdfRes.body.method, 'pdf');
 
-  const badExt = await request('teacher', '/extract-document', {
-    filename: 'image.png',
-    dataBase64: Buffer.from('fake').toString('base64'),
+  // Any other file type (e.g. PNG image, CSV, binary) is also accepted up to 50MB via raw upload
+  const imgRes = await fetch(base + '/api/extract-document', {
+    method: 'POST',
+    headers: {
+      Cookie: cookies.teacher,
+      'Content-Type': 'application/octet-stream',
+      'X-File-Name': encodeURIComponent('diagram.png'),
+      'X-File-Type': 'image/png',
+    },
+    body: Buffer.from('fake-png-bytes'),
   });
-  assert.equal(badExt.status, 400);
-  assert.equal(badExt.body.error, 'unsupported_file');
+  assert.equal(imgRes.status, 200);
+  const imgBody = await imgRes.json();
+  assert.ok(imgBody.text.includes('diagram.png'));
+
+  const csvRes = await fetch(base + '/api/extract-document', {
+    method: 'POST',
+    headers: {
+      Cookie: cookies.teacher,
+      'Content-Type': 'application/octet-stream',
+      'X-File-Name': encodeURIComponent('topics.csv'),
+      'X-File-Type': 'text/csv',
+    },
+    body: Buffer.from('topic,hours\nLoops,2\nFunctions,3', 'utf8'),
+  });
+  assert.equal(csvRes.status, 200);
+  const csvBody = await csvRes.json();
+  assert.match(csvBody.text, /Functions,3/);
 
   // Teacher generates teaching package in English using extracted PDF curriculum
   const gen = await request('teacher', '/generate', {

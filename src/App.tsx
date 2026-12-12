@@ -93,9 +93,9 @@ const errors: Record<string, [string, string, string]> = {
     'Only .pdf, .txt, and .md files are supported.',
   ],
   file_too_large: [
-    'Датотеката е преголема (максимум 4 MB).',
-    'Skedari është shumë i madh (maksimumi 4 MB).',
-    'The file is too large (maximum 4 MB).',
+    'Датотеката е преголема (максимум 50 MB).',
+    'Skedari është shumë i madh (maksimumi 50 MB).',
+    'The file is too large (maximum 50 MB).',
   ],
   empty_document: [
     'Не можевме да извлечеме текст од датотеката.',

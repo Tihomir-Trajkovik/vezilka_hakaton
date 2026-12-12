@@ -48,7 +48,10 @@ export function createApp({ db = createDb() } = {}) {
   app.locals.db = db;
   app.use((req, res, next) => {
     if (req.path === '/api/extract-document') {
-      return express.json({ limit: '8mb' })(req, res, next);
+      if (req.is('application/octet-stream')) {
+        return express.raw({ type: 'application/octet-stream', limit: '51mb' })(req, res, next);
+      }
+      return express.json({ limit: '70mb' })(req, res, next);
     }
     return express.json({ limit: '3mb' })(req, res, next);
   });
@@ -347,55 +350,125 @@ export function createApp({ db = createDb() } = {}) {
 
   app.post('/api/extract-document', async (req, res) => {
     limit(req, 'upload', 30, 60000);
-    const { filename, dataBase64 } = req.body || {};
-    if (!text(filename, 1, 200) || typeof dataBase64 !== 'string' || !dataBase64.trim()) {
-      fail(400, 'validation');
+    const MAX_BYTES = 50 * 1024 * 1024;
+    let filename = '';
+    let mimeType = '';
+    let buffer = null;
+
+    if (Buffer.isBuffer(req.body)) {
+      try {
+        filename = decodeURIComponent(String(req.headers['x-file-name'] || 'upload'));
+      } catch {
+        filename = String(req.headers['x-file-name'] || 'upload');
+      }
+      mimeType = String(req.headers['x-file-type'] || '').toLowerCase();
+      buffer = req.body;
+    } else {
+      const { filename: bodyName, dataBase64, mimeType: bodyMime } = req.body || {};
+      if (!text(bodyName, 1, 200) || typeof dataBase64 !== 'string' || !dataBase64.trim()) {
+        fail(400, 'validation');
+      }
+      filename = bodyName.trim();
+      mimeType = String(bodyMime || '').toLowerCase();
+      const cleanB64 = dataBase64.includes(',') ? dataBase64.split(',').pop() : dataBase64;
+      buffer = Buffer.from(cleanB64, 'base64');
     }
+
+    if (!filename || !buffer || !buffer.length) fail(400, 'validation');
+    if (buffer.length > MAX_BYTES) fail(400, 'file_too_large');
+
     const lower = filename.trim().toLowerCase();
-    const isPdf = lower.endsWith('.pdf');
-    const isText = lower.endsWith('.txt') || lower.endsWith('.md');
-    if (!isPdf && !isText) fail(400, 'unsupported_file');
+    const isPdf = lower.endsWith('.pdf') || mimeType === 'application/pdf';
+    const imageMimes = {
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.webp': 'image/webp',
+      '.gif': 'image/gif',
+      '.bmp': 'image/bmp',
+    };
+    const imgExt = Object.keys(imageMimes).find((ext) => lower.endsWith(ext));
+    const isImage = Boolean(imgExt) || mimeType.startsWith('image/');
 
-    const cleanB64 = dataBase64.includes(',') ? dataBase64.split(',').pop() : dataBase64;
-    const buffer = Buffer.from(cleanB64, 'base64');
-    if (!buffer.length || buffer.length > 4 * 1024 * 1024) fail(400, 'file_too_large');
-
-    if (isText) {
-      const fullText = buffer.toString('utf8').trim();
-      if (!fullText) fail(400, 'empty_document');
+    if (isPdf) {
+      let extracted = '';
+      let pages = 1;
+      let method = 'pdf';
+      try {
+        const parsed = await extractText(new Uint8Array(buffer), { mergePages: true });
+        extracted = String(parsed?.text || '').trim();
+        pages = Number(parsed?.totalPages) || 1;
+      } catch {
+        extracted = '';
+      }
+      if (extracted.length < 20 && configured() && buffer.length <= 15 * 1024 * 1024) {
+        const ocrText = await ocrDocumentBase64(buffer.toString('base64'), 'application/pdf');
+        if (ocrText) {
+          extracted = ocrText;
+          method = 'paddleocr-v8';
+        }
+      }
+      if (!extracted) {
+        extracted = `[PDF attached: ${filename} (${(buffer.length / (1024 * 1024)).toFixed(2)} MB)]`;
+      }
       return res.json({
-        text: fullText.slice(0, 16000),
-        pages: 1,
-        method: 'text',
-        truncated: fullText.length > 16000,
+        text: extracted.slice(0, 16000),
+        pages,
+        method,
+        truncated: extracted.length > 16000,
       });
     }
 
-    let extracted = '';
-    let pages = 1;
-    let method = 'pdf';
-    try {
-      const parsed = await extractText(new Uint8Array(buffer), { mergePages: true });
-      extracted = String(parsed?.text || '').trim();
-      pages = Number(parsed?.totalPages) || 1;
-    } catch {
-      extracted = '';
+    if (isImage) {
+      let extracted = '';
+      let method = 'file';
+      if (configured() && buffer.length <= 15 * 1024 * 1024) {
+        const imgMime = mimeType.startsWith('image/') ? mimeType : imageMimes[imgExt] || 'image/png';
+        const ocrText = await ocrDocumentBase64(buffer.toString('base64'), imgMime);
+        if (ocrText) {
+          extracted = ocrText;
+          method = 'paddleocr-v8';
+        }
+      }
+      if (!extracted) {
+        extracted = `[Image attached: ${filename} (${Math.max(1, Math.round(buffer.length / 1024))} KB)]`;
+      }
+      return res.json({
+        text: extracted.slice(0, 16000),
+        pages: 1,
+        method,
+        truncated: extracted.length > 16000,
+      });
     }
 
-    if (extracted.length < 20 && configured()) {
-      const ocrText = await ocrDocumentBase64(cleanB64, 'application/pdf');
-      if (ocrText) {
-        extracted = ocrText;
-        method = 'paddleocr-v8';
+    // Any other file type: read UTF-8 text if mostly printable, otherwise attach reference summary
+    const sample = buffer.subarray(0, Math.min(buffer.length, 65536));
+    let nullBytes = 0;
+    for (let i = 0; i < sample.length; i++) {
+      if (sample[i] === 0) nullBytes++;
+    }
+    const isLikelyText = nullBytes === 0;
+    if (isLikelyText) {
+      const fullText = buffer.toString('utf8').replace(/\u0000/g, '').trim();
+      if (fullText) {
+        return res.json({
+          text: fullText.slice(0, 16000),
+          pages: 1,
+          method: 'text',
+          truncated: fullText.length > 16000,
+        });
       }
     }
 
-    if (!extracted) fail(400, 'empty_document');
+    const sizeLabel =
+      buffer.length >= 1024 * 1024
+        ? `${(buffer.length / (1024 * 1024)).toFixed(2)} MB`
+        : `${Math.max(1, Math.round(buffer.length / 1024))} KB`;
     res.json({
-      text: extracted.slice(0, 16000),
-      pages,
-      method,
-      truncated: extracted.length > 16000,
+      text: `[Attached file: ${filename} (${sizeLabel})]`,
+      pages: 1,
+      method: 'file',
+      truncated: false,
     });
   });
   function insertMaterial(owner, course, result, config, shared = 0, target = null) {

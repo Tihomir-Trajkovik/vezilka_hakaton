@@ -1,96 +1,121 @@
-# EduAI
+# EduAI — Trustworthy AI Curriculum Tutor, Exam Readiness & Academic Networking
 
-## Integrated language and mentor update
+**EduAI** is a trilingual (**Macedonian · Albanian · English**) AI education platform built for **AJ HACK · VEZILKA Hackathon 2026** (Theme 1: *AI in Education* + Bonus Theme 11: *Trustworthy and Responsible AI*).
 
-`main` combines `jazik-update` and `vezilka-mentor`: Macedonian, Albanian, and English language selection and profile controls; estimated grades and exam-readiness indicators; course-grounded tutor conversations; four-way peer/teacher networking; saved chats and floating direct messages. Top breadcrumbs have been removed while retaining the sidebar and mobile navigation.
+It connects **Teachers** and **Students** through a curriculum-grounded AI learning assistant, transparent exam readiness grading, and an AI Networking "middleman" that builds a living, editable academic profile from tutor conversations to match peers and mentors.
 
-The merged regression suite checks all three content languages, server-side grading, teacher/student networking, networking opt-out, conversation isolation, and unread messages. Readiness grades are estimates based on quiz history, not certified exam predictions. Live AI still requires server credentials.
+---
 
-A bilingual educational application for Macedonian and Albanian classrooms. React + TypeScript frontend, Express API, persistent SQLite database, and a server-side Qwen integration through an OpenAI-compatible endpoint.
+## Core Capabilities
 
-## Run locally
+### 1. Teacher Studio → AI Assistant → Student Flow
+- **Trilingual Curriculum Authoring (`МК` / `SQ` / `EN`)**: Teachers create courses, upload any curriculum/exam document (up to **50 MB** — `.pdf` parsed via `unpdf` with VEZILKA **`paddleocr-v8`** OCR fallback for scanned PDFs/images, plus `.txt`, `.md`, `.csv`, and other file types), and generate complete 4-part teaching packages (`lesson`, `exercises` with hidden teacher solutions, `notes`, and `quiz`) using **`qwen4-N`**.
+- **Drafts & Answer Protection**: Packages start as private drafts (`shared = 0`) invisible to students until shared. When shared, quiz answers, explanations, and teacher solutions (`## Решенија за наставникот` / `## Zgjidhje për mësuesin` / `## Teacher Solutions`) are stripped server-side before reaching students.
+- **Edit, Regenerate & Export**: Teachers can edit any section or quiz question, regenerate individual sections, and export cleanly via **Print → Save as PDF**.
 
-Requires **Node.js 24 or newer** (the database uses `node:sqlite`).
+### 2. Trustworthy Grounded AI Tutor
+- **Adapts to Teacher Exam Material**: Retrieves the student's shared course materials — including uploaded PDF/text syllabi, lesson plans, study notes, and exam quiz question focus (without ever spoiling verbatim quiz answers) — plus the student's live exam readiness and recent mistakes.
+- **Inline Source Citations & Trust Badges**: Every tutor response renders rich Markdown (bold, italics, lists, code blocks, math) alongside a grounding badge (*Grounded in Teacher Curriculum*, *Partially Grounded*, or *Beyond Curriculum · Advanced Mentorship Signal*) and expandable **Cited Teacher Sources**.
+- **Socratic vs. Direct Mode**: Students can switch between step-by-step Socratic guidance and direct study explanations.
+- **Saved Conversations Panel**: All AI tutor conversations persist in SQLite per user and appear in a right-side **Saved Conversations** sidebar for instant reload, continuation, or deletion.
+
+### 3. Exam Readiness Meter & Server-Side Grading
+- **Weighted Server-Side Grading**: Grades full quizzes and short exercises server-side using Unicode-normalized matching and weighted point totals, returning immediate per-question explanations.
+- **Live Exam Readiness Gauge (`0–100%` + Grade `5–10`)**: Tracks the last 5 attempts per course to estimate exam readiness (`<50% = 5`, `50–59% = 6`, `60–69% = 7`, `70–79% = 8`, `80–89% = 9`, `90–100% = 10`, exam-ready at `>=65%`) and adapts personalized practice difficulty (`beginner` / `intermediate` / `advanced`).
+
+### 4. AI Networking ("Middleman") & Floating Direct Messages
+- **Living Personal Profile Summary**: During tutor chats, the assistant incrementally updates a concise, transparent `profile_summary`, plus `interests`, `help_needs`, and `beyond_curriculum` curiosity tags, and embeds the profile using VEZILKA's **`qwen3-embedding-0.6b`** (512-dim).
+- **Theme 11 Privacy & Control**: Raw chat transcripts remain strictly private — only the brief summary and tags are used for matching, and users can view, edit, or opt out (`networking_opt_in`) anytime.
+- **4-Way Smart Matchmaker**:
+  1. **Peer Knowledge Exchange (`peer_help`)** — matches weak topics/courses with high-mastery peers (with **Mutual Swap** detection).
+  2. **Shared Personal Interests (`shared_interest`)** — combines tag overlap and `qwen3-embedding-0.6b` profile similarity.
+  3. **Teacher Support (`teacher_support`)** — connects struggling students with the course teacher for targeted pointers.
+  4. **Teacher Advanced Mentorship (`teacher_advanced`)** — connects students seeking knowledge *beyond the curriculum* with mentoring teachers.
+- **AI-Drafted Intros & Instagram-Style Floating Messages**: Generates warm contextual intro messages using both users' summaries and includes a bottom-right **Floating Messages Dock** with live unread counts, incoming message popups, and inline replies from any page.
+
+---
+
+## VEZILKA Models Used
+
+| Model | Purpose | Reliability & Compliance |
+|---|---|---|
+| `qwen4-N` (e.g. `qwen4-8`) | Curriculum package generation, grounded Socratic tutoring, incremental living profile summary, AI intro drafting | Per-model 1-in-flight queue, `max_tokens: 32768`, `reasoning_effort: "low"`, `<think>` stripping, output normalization, labeled demo fallback |
+| `qwen3-embedding-0.6b` | 512-dim semantic embeddings for student/teacher profile matching | Per-model queue + deterministic 512-dim local fallback |
+| `paddleocr-v8` | OCR fallback (`POST /v1/ocr`) for scanned PDFs and uploaded images | Per-model queue + graceful fallback |
+
+---
+
+## Run Locally
+
+Requires **Node.js 24+** (uses built-in `node:sqlite`).
 
 ```sh
+cp .env.example .env
+# Fill in LITELLM_BASE_URL, LITELLM_API_KEY, and QWEN_MODEL from your team Discord channel
+
 npm install
 npm run build
 npm start
 ```
 
-Open **http://localhost:3001**. Choose **Explore as teacher** or **I am a student** on the landing page. The actual buttons follow your selected language. No credentials are required for the shared demo accounts. You can also register separate teacher or student accounts.
+Open **`http://localhost:3001`** and click **Explore as teacher** or **I am a student** (1-click demo accounts require no password, or register new teacher/student accounts).
 
-On this Windows workspace, a portable Node.js runtime is available. Run:
-
-```powershell
-.\start.ps1
-```
-
-The script builds when `dist` is absent and starts the app. Stop it with Ctrl+C. It uses an installed Node.js when available, otherwise the workspace's portable runtime.
-
-For frontend development, run these in separate terminals:
+For hot-reload frontend development, run in two terminals:
 
 ```sh
 npm run server
 npm run dev
 ```
 
-Vite proxies `/api` to port 3001. In production-style local mode, Express serves the built frontend and API together. The server binds to loopback by default.
+Windows shortcut:
 
-## Enable Qwen
-
-Copy `.env.example` to `.env` and configure:
-
-```dotenv
-LITELLM_BASE_URL=https://your-provider.example/v1
-LITELLM_API_KEY=your-secret-key
-QWEN_MODEL=your-qwen-model-id
+```powershell
+.\start.ps1
 ```
 
-Restart the server. `LITELLM_BASE_URL` must be the API root, including `/v1` if your provider needs it; the application appends `/chat/completions`. The endpoint must support chat completions and JSON-object response mode. API credentials are read only by the server and never sent to the browser.
+---
 
-Without credentials, or if the upstream request times out, fails, or returns an invalid structure, EduAI uses **explicitly labeled demo content**. These are authored subject examples, not AI-generated adaptations of arbitrary topics. The demo covers quadratic equations, Python loops, photosynthesis, and the Industrial Revolution in both languages. Configured AI receives the selected topic, education level, year, duration, difficulty, curriculum, and additional instructions. Live provider calls require your own credentials and have not been verified with a real provider.
+## Deploy on RepoRun
 
-## Demonstration walkthrough
+This repository includes RepoRun-compliant configuration for the `ajhak` workspace (`1.5 CPU`, `1536m RAM`, `access: type: team`, persistent SQLite in `./.stack-data:/app/data`):
 
-1. Enter the teacher demo. The three seeded courses each have Macedonian and Albanian materials. Dashboard statistics reflect actual stored data; initial quiz history is empty.
-2. Open **AI Teaching Assistant**, choose a course and language, enter a topic, and generate a package. New packages are saved as private drafts.
-3. Review the lesson, exercises, quiz, and study notes. Edit text and quiz answers, save changes, or regenerate a section. Share the package with the course.
-4. Use Settings to log out. Enter the student demo, which is enrolled in the three seeded courses. Shared materials are now visible; drafts are not.
-5. Complete a quiz or the short practice exercise. The server grades responses, returns explanations, and records score, time, answers, and difficulty.
-6. Open **My learning path**. Personalized practice uses the last five results for that course: below 60% → beginner; 60–84% → intermediate; at least two results averaging 85% or higher → advanced. Demo practice varies the question set and homework; live AI receives the difficulty and recent performance summary.
-7. Switch the language or theme. Register another student to test course enrollment and isolated progress.
+- [Dockerfile](Dockerfile)
+- [docker-compose.yml](docker-compose.yml)
+- [stack.yml](stack.yml)
 
-## Features
+Steps:
+1. Add your RepoRun stack's **SSH deploy key** (read-only) in GitHub repository settings.
+2. Connect the repo via SSH URL (`git@github.com:Tihomir-Trajkovik/vezilka_hakaton.git`) on branch `main`.
+3. Set `LITELLM_API_KEY`, `QWEN_MODEL`, and `LITELLM_BASE_URL` in **Stack → Environment**.
+4. Click **Validate**, then **Deploy**, and verify `/api/health`.
 
-- Responsive teacher/student dashboards, mobile navigation, dark mode, language selection, and course search.
-- Salted scrypt password hashes, expiring opaque server-side sessions, HttpOnly cookies, same-origin mutation checks, rate limits, and server-enforced role/ownership checks.
-- Bilingual course creation and editing; student enrollment and withdrawal.
-- Curriculum paste and UTF-8 `.txt` / `.md` uploads (up to 100 KB, first 16,000 characters). PDF/DOCX import is not implemented.
-- Structured lesson plans, exercises with teacher solutions, mixed-format quizzes, study notes, editing, individual section regeneration, and course sharing.
-- PDF export through the browser's **Print → Save as PDF** dialog; exports the currently selected section. The print view omits application controls.
-- Server-side weighted quiz grading and short exercise submissions; teacher analytics, progress charts, course mastery indicators, repeated-error counts, and adaptive recommendations.
-- Private personalized practice packages are accessible only to the assigned student and course owner.
-- Role-aware chat with guided hints and bilingual, labeled demo fallback.
-- Teachers can pause/reactivate students enrolled in their courses; pausing invalidates existing sessions.
-- Profile and language preferences, local theme preference, validation, loading, empty, and error states.
+---
 
 ## Architecture
 
 ```text
-src/App.tsx           Application shell, authentication, and dashboard
-src/pages/           Teaching, courses, personalized learning, and analytics
-src/components/      Shared UI components and visual building blocks
-src/types.ts          Shared frontend models and API client
-src/styles.css        Responsive design system and print styles
-server/app.mjs        HTTP routes, authorization, grading, and validation
-server/db.mjs         SQLite schema, seed data, password and progress helpers
-server/ai.mjs         Provider integration, schema validation, and fallback
-server/demo.mjs       Authored bilingual educational examples
-tests/app.test.mjs    Integration and security regression tests
+src/
+  App.tsx                        Shell, auth, dashboard, trilingual UI (MK/SQ/EN), dark mode
+  pages/Teaching.tsx             AI Teaching Assistant generator, 50MB file/PDF upload, editor, quiz
+  pages/Learning.tsx             Grounded AI Tutor + saved chats sidebar, Learning Path, Analytics
+  pages/Networking.tsx           Living AI profile summary editor, 4-way matchmaker, full inbox
+  pages/Courses.tsx              Course management, enrollment, and shared material library
+  components/ReadinessGauge.tsx  Radial SVG Exam Readiness Meter (0-100% & grade 5-10)
+  components/FloatingMessages.tsx Bottom-right Instagram-style Messages dock & live unread popup
+  components/ui.tsx              Rich Markdown renderer (<Formatted>) and shared UI primitives
+  styles.css                     Responsive light/dark design system and print styles
+server/
+  index.mjs                      HTTP server entry point (HOST/PORT configurable)
+  app.mjs                        Express 5 API, sessions/CSRF/rate limits, grading, uploads, chat, network
+  db.mjs                         node:sqlite schema, migrations, trilingual seed data, mastery helpers
+  ai.mjs                         LiteLLM client (qwen4-N, qwen3-embedding-0.6b, paddleocr-v8) & RAG
+  network.mjs                    Living profile embeddings, readiness calculator, 4-way matchmaker
+  demo.mjs                       Labeled trilingual demo fallbacks
+tests/
+  app.test.mjs                   20 automated integration, security, upload, grading & networking tests
 ```
 
-The database is created automatically at `data/eduai.sqlite`. Set `DATABASE_PATH` to change its location. SQLite WAL mode and prepared SQL statements are used. Stop the server before backing up the database and its companion WAL/SHM files. PostgreSQL/Supabase were suggested in the brief; SQLite was chosen to make the hackathon prototype run without a separate service.
+---
 
 ## Verification
 
@@ -99,14 +124,11 @@ npm run build
 npm test
 ```
 
-Tests use an isolated in-memory database and cover the teacher-to-student lifecycle, authentication, enrollment, data isolation, grading, recommendations, and bilingual fallback. They do not require API keys.
+Runs TypeScript checks, production Vite bundling, and **20 automated integration tests** (in-memory SQLite, zero external API keys required) covering authentication, CSRF/role isolation, trilingual workflows (`mk`/`sq`/`en`), PDF/image/CSV raw uploads, grounded curriculum + quiz-focus tutoring, living profile summaries, 4-way networking, saved chats, and unread direct messages.
 
-## Prototype boundaries
+---
 
-- The brief says three roles but defines two. EduAI implements **Teacher** and **Student**, with user management assigned to teachers.
-- Public teacher registration and shared demo accounts are intentional for local demonstration. Before public deployment, disable demo endpoints, require teacher invitations, add email verification/recovery, and use HTTPS with `COOKIE_SECURE=true`.
-- Recommendations use transparent rules and course-level recent performance, not a trained learner model. The seeded courses each demonstrate one topic. Short answers use normalized exact matching, suitable for numbers or single terms; free-form essay grading is not supported. Timing is client-reported and not suitable for high-stakes assessment.
-- The app provides generated content, not curriculum certification. Teachers should review materials before sharing. Demo responses have a visible explanation of their limits.
-- No external email, school roster integrations, or cloud deployment are configured.
+## Prototype Notes
 
-Implementation references: [Node SQLite API](https://nodejs.org/download/release/latest-v24.x/docs/api/sqlite.html), [Vite setup](https://vite.dev/guide/).
+- Readiness grades (`5–10`) are estimates based on recent quiz history, not certified exam predictions.
+- Demo accounts and public registration are enabled for hackathon evaluation; before production rollout, disable `/api/auth/demo`, enforce teacher invitations, and run behind HTTPS with `COOKIE_SECURE=true` (preconfigured in `docker-compose.yml`).

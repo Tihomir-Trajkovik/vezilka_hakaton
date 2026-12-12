@@ -55,14 +55,6 @@ export function Generator({
   useEffect(() => {
     setMaterialLang(lang);
   }, [lang]);
-
-  const fileToBase64 = (file: File) =>
-    new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('request_failed'));
-      reader.readAsDataURL(file);
-    });
   return (
     <>
       <PageTitle
@@ -234,47 +226,37 @@ export function Generator({
             <label className="upload">
               <Upload size={18} />
               {t(
-                'Прикачи .pdf, .txt или .md (до 4 MB)',
-                'Ngarko .pdf, .txt ose .md (deri 4 MB)',
-                'Attach .pdf, .txt, or .md (up to 4 MB)',
+                'Прикачи датотека (до 50 MB)',
+                'Ngarko çdo skedar (deri 50 MB)',
+                'Attach any file (up to 50 MB)',
               )}
               <input
                 type="file"
-                accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   e.currentTarget.value = '';
                   if (!f) return;
                   run(async () => {
-                    const lower = f.name.toLowerCase();
-                    if (f.size > 4 * 1024 * 1024) throw Error('file_too_large');
-                    if (lower.endsWith('.pdf')) {
-                      const dataBase64 = await fileToBase64(f);
-                      const extracted = await api<{
-                        text: string;
-                        pages: number;
-                        method: string;
-                      }>('/extract-document', { filename: f.name, dataBase64 });
-                      setCurriculum(extracted.text.slice(0, 16000));
-                      setAttachedFile({
-                        name: f.name,
-                        pages: extracted.pages,
-                        method: extracted.method,
-                        chars: extracted.text.length,
-                      });
-                    } else if (lower.endsWith('.txt') || lower.endsWith('.md')) {
-                      const content = (await f.text()).trim();
-                      if (!content) throw Error('empty_document');
-                      setCurriculum(content.slice(0, 16000));
-                      setAttachedFile({
-                        name: f.name,
-                        pages: 1,
-                        method: 'text',
-                        chars: Math.min(content.length, 16000),
-                      });
-                    } else {
-                      throw Error('unsupported_file');
-                    }
+                    if (f.size > 50 * 1024 * 1024) throw Error('file_too_large');
+                    const response = await fetch('/api/extract-document', {
+                      method: 'POST',
+                      credentials: 'same-origin',
+                      headers: {
+                        'Content-Type': 'application/octet-stream',
+                        'X-File-Name': encodeURIComponent(f.name),
+                        'X-File-Type': f.type || '',
+                      },
+                      body: f,
+                    });
+                    const extracted = await response.json();
+                    if (!response.ok) throw new Error(extracted.error || 'request_failed');
+                    setCurriculum(String(extracted.text || '').slice(0, 16000));
+                    setAttachedFile({
+                      name: f.name,
+                      pages: extracted.pages || 1,
+                      method: extracted.method || 'file',
+                      chars: String(extracted.text || '').length,
+                    });
                   });
                 }}
               />
