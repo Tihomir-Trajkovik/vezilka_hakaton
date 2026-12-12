@@ -36,5 +36,11 @@ const months = {
   ],
 };
 export function displayDate(date: Date, lang: Lang, weekday = false) {
-  return lang === 'en' ? date.toLocaleDateString('en-US', { ...(weekday ? { weekday: 'long' } : {}), day: 'numeric', month: 'long' }) : `${weekday ? weekdays[lang][date.getDay()] + ', ' : ''}${date.getDate()} ${months[lang][date.getMonth()]}`;
+  return lang === 'en'
+    ? date.toLocaleDateString('en-US', {
+        ...(weekday ? { weekday: 'long' } : {}),
+        day: 'numeric',
+        month: 'long',
+      })
+    : `${weekday ? weekdays[lang][date.getDay()] + ', ' : ''}${date.getDate()} ${months[lang][date.getMonth()]}`;
 }

@@ -9,8 +9,15 @@ import {
   decodeMaterial,
   topicStats,
 } from './db.mjs';
-import { generate, chat, configured, validateContent } from './ai.mjs';
+import { generate, chat, configured, validateContent, draftNetworkIntro } from './ai.mjs';
 import { demoPackage } from './demo.mjs';
+import {
+  computeMatches,
+  getProfileDetails,
+  getStudentReadiness,
+  mergeUniqueTags,
+  refreshUserEmbedding,
+} from './network.mjs';
 
 const fail = (status, message) => {
   const e = Error(message);
@@ -214,19 +221,30 @@ export function createApp({ db = createDb() } = {}) {
           )
           .all(req.user.id, req.user.id)
       : [];
+    const readiness = isTeacher ? null : getStudentReadiness(db, req.user.id);
     res.json({
       user: publicUser(req.user),
       courses,
       materials,
       attempts: attempts.map(({ answers, feedback, ...a }) => a),
       topics,
+      readiness,
       users,
       aiConfigured: configured(),
     });
   });
   app.post('/api/courses', (req, res) => {
     teacher(req);
-    const { title, title_sq, title_en, description, description_sq, description_en, subject, level } = req.body;
+    const {
+      title,
+      title_sq,
+      title_en,
+      description,
+      description_sq,
+      description_en,
+      subject,
+      level,
+    } = req.body;
     if (
       !text(title, 1, 100) ||
       !text(title_sq, 1, 100) ||
@@ -266,7 +284,15 @@ export function createApp({ db = createDb() } = {}) {
       fail(400, 'validation');
     db.prepare(
       'UPDATE courses SET title=?,title_sq=?,title_en=?,description=?,description_sq=?,description_en=? WHERE id=?',
-    ).run(values.title, values.title_sq, values.title_en, values.description, values.description_sq, values.description_en, course.id);
+    ).run(
+      values.title,
+      values.title_sq,
+      values.title_en,
+      values.description,
+      values.description_sq,
+      values.description_en,
+      course.id,
+    );
     res.json({ ok: true });
   });
   app.post('/api/courses/:id/enroll', (req, res) => {
@@ -396,7 +422,13 @@ export function createApp({ db = createDb() } = {}) {
       req.user.id,
       m.id,
       m.course_id,
-      (req.body.kind === 'exercise' ? (m.lang === 'sq' ? 'Ushtrim: ' : m.lang === 'en' ? 'Exercise: ' : 'Вежба: ') : '') + m.title,
+      (req.body.kind === 'exercise'
+        ? m.lang === 'sq'
+          ? 'Ushtrim: '
+          : m.lang === 'en'
+            ? 'Exercise: '
+            : 'Вежба: '
+        : '') + m.title,
       score,
       duration,
       config.difficulty || 'intermediate',
@@ -416,7 +448,12 @@ export function createApp({ db = createDb() } = {}) {
     const config = {
       subject: course.subject,
       course_id: String(course.id),
-      topic: req.body.lang === 'sq' ? course.title_sq : req.body.lang === 'en' ? course.title_en : course.title,
+      topic:
+        req.body.lang === 'sq'
+          ? course.title_sq
+          : req.body.lang === 'en'
+            ? course.title_en
+            : course.title,
       lang: ['mk', 'sq', 'en'].includes(req.body.lang) ? req.body.lang : 'mk',
       level: course.level,
       grade: '1',
@@ -435,27 +472,409 @@ export function createApp({ db = createDb() } = {}) {
       decodeMaterial(insertMaterial(course.owner, course, generated, config, 1, req.user.id), true),
     );
   });
+  app.get('/api/chat/sessions', (req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT cs.*,
+                c.title AS course_title,
+                c.title_sq AS course_title_sq, c.title_en AS course_title_en,
+                (SELECT COUNT(*) FROM chat_messages cm WHERE cm.session_id = cs.id) AS message_count,
+                (SELECT content FROM chat_messages cm WHERE cm.session_id = cs.id ORDER BY cm.id DESC LIMIT 1) AS last_message
+         FROM chat_sessions cs
+         LEFT JOIN courses c ON c.id = cs.course_id
+         WHERE cs.user_id = ?
+         ORDER BY cs.updated_at DESC, cs.id DESC
+         LIMIT 40`,
+      )
+      .all(req.user.id);
+    res.json(rows);
+  });
+
+  app.get('/api/chat/sessions/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const sessionRow = db.prepare('SELECT * FROM chat_sessions WHERE id=?').get(id);
+    if (!sessionRow) fail(404, 'not_found');
+    if (sessionRow.user_id !== req.user.id) fail(403, 'forbidden');
+    const msgs = db
+      .prepare('SELECT * FROM chat_messages WHERE session_id=? ORDER BY id ASC')
+      .all(id)
+      .map((m) => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        source: m.source || undefined,
+        groundingStatus: m.grounding_status || undefined,
+        citations: (() => {
+          try {
+            return JSON.parse(m.citations || '[]');
+          } catch {
+            return [];
+          }
+        })(),
+        profileSignals: (() => {
+          try {
+            return JSON.parse(m.profile_signals || '{}');
+          } catch {
+            return {};
+          }
+        })(),
+        created_at: m.created_at,
+      }));
+    res.json({ session: sessionRow, messages: msgs });
+  });
+
+  app.delete('/api/chat/sessions/:id', (req, res) => {
+    const id = Number(req.params.id);
+    const sessionRow = db.prepare('SELECT * FROM chat_sessions WHERE id=?').get(id);
+    if (!sessionRow) fail(404, 'not_found');
+    if (sessionRow.user_id !== req.user.id) fail(403, 'forbidden');
+    db.prepare('DELETE FROM chat_sessions WHERE id=?').run(id);
+    res.json({ ok: true });
+  });
+
   app.post('/api/chat', async (req, res) => {
     limit(req, 'ai', 20, 60000);
-    const { messages, lang } = req.body;
+    const { messages, lang, course_id, mode = 'socratic', session_id } = req.body;
     if (
       !['mk', 'sq', 'en'].includes(lang) ||
+      !['socratic', 'direct'].includes(mode) ||
       !Array.isArray(messages) ||
       !messages.length ||
       messages.length > 12 ||
       !messages.every((m) => ['user', 'assistant'].includes(m.role) && text(m.content, 1, 12000))
     )
       fail(400, 'validation');
-    res.json(
-      await chat(
-        messages.map(({ role, content }) => ({ role, content })),
-        lang,
-        req.user.role,
-      ),
+
+    const isTeacher = req.user.role === 'teacher';
+    const selectedCourseId = course_id ? Number(course_id) : null;
+    const courses = isTeacher
+      ? db.prepare('SELECT * FROM courses WHERE owner=?').all(req.user.id)
+      : db
+          .prepare(
+            'SELECT c.* FROM courses c JOIN enrollments e ON e.course_id=c.id WHERE e.user_id=?',
+          )
+          .all(req.user.id);
+    const allowedIds = new Set(courses.map((c) => c.id));
+    const safeCourseId =
+      selectedCourseId && allowedIds.has(selectedCourseId) ? selectedCourseId : null;
+    let materials = isTeacher
+      ? db.prepare('SELECT * FROM materials WHERE owner=? AND target_user IS NULL').all(req.user.id)
+      : db
+          .prepare(
+            'SELECT m.* FROM materials m JOIN enrollments e ON e.course_id=m.course_id AND e.user_id=? WHERE m.shared=1 AND (m.target_user IS NULL OR m.target_user=?)',
+          )
+          .all(req.user.id, req.user.id);
+    if (safeCourseId) {
+      materials = materials.filter((m) => m.course_id === safeCourseId);
+    }
+
+    // Resolve or create persistent chat session for this user
+    let activeSessionId = session_id ? Number(session_id) : null;
+    let activeSessionTitle = '';
+    const lastUserMessage =
+      [...messages]
+        .reverse()
+        .find((m) => m.role === 'user')
+        ?.content?.trim() || '';
+    if (activeSessionId) {
+      const existing = db.prepare('SELECT * FROM chat_sessions WHERE id=?').get(activeSessionId);
+      if (!existing || existing.user_id !== req.user.id) fail(403, 'forbidden');
+      activeSessionTitle = existing.title;
+    } else {
+      activeSessionTitle =
+        lastUserMessage.replace(/\s+/g, ' ').slice(0, 56) +
+        (lastUserMessage.length > 56 ? '…' : '');
+      const created = db
+        .prepare('INSERT INTO chat_sessions(user_id,course_id,title,mode) VALUES(?,?,?,?)')
+        .run(req.user.id, safeCourseId, activeSessionTitle || 'Chat', mode);
+      activeSessionId = Number(created.lastInsertRowid);
+    }
+
+    const result = await chat(
+      messages.map(({ role, content }) => ({ role, content })),
+      lang,
+      req.user.role,
+      {
+        materials,
+        courses,
+        mode,
+        userProfile: publicUser(req.user),
+      },
     );
+
+    // Save the latest user turn + assistant response to the persistent conversation
+    if (lastUserMessage) {
+      db.prepare('INSERT INTO chat_messages(session_id,role,content) VALUES(?,?,?)').run(
+        activeSessionId,
+        'user',
+        lastUserMessage,
+      );
+    }
+    db.prepare(
+      'INSERT INTO chat_messages(session_id,role,content,source,grounding_status,citations,profile_signals) VALUES(?,?,?,?,?,?,?)',
+    ).run(
+      activeSessionId,
+      'assistant',
+      result.content,
+      result.source || null,
+      result.groundingStatus || null,
+      JSON.stringify(result.citations || []),
+      JSON.stringify(result.profileSignals || {}),
+    );
+    db.prepare(
+      "UPDATE chat_sessions SET course_id=?,mode=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",
+    ).run(safeCourseId, mode, activeSessionId);
+
+    // Transparently enrich the student's living profile summary, tags, and embedding
+    const signals = result.profileSignals || {};
+    const hasProfileUpdate =
+      signals.detectedInterests?.length ||
+      signals.beyondCurriculumTopics?.length ||
+      signals.detectedHelpNeeds?.length ||
+      signals.updatedProfileSummary;
+    if (hasProfileUpdate && req.user.role === 'student') {
+      const nextInterests = mergeUniqueTags(req.user.interests, signals.detectedInterests || []);
+      const nextBeyond = mergeUniqueTags(
+        req.user.beyond_curriculum,
+        signals.beyondCurriculumTopics || [],
+      );
+      const nextNeeds = mergeUniqueTags(req.user.help_needs, signals.detectedHelpNeeds || []);
+      const nextSummary =
+        typeof signals.updatedProfileSummary === 'string' && signals.updatedProfileSummary.trim()
+          ? signals.updatedProfileSummary.trim().slice(0, 500)
+          : req.user.profile_summary || req.user.bio || '';
+      db.prepare(
+        'UPDATE users SET profile_summary=?,interests=?,beyond_curriculum=?,help_needs=?,summary_updated_at=? WHERE id=?',
+      ).run(
+        nextSummary,
+        JSON.stringify(nextInterests),
+        JSON.stringify(nextBeyond),
+        JSON.stringify(nextNeeds),
+        new Date().toISOString(),
+        req.user.id,
+      );
+      await refreshUserEmbedding(db, req.user.id);
+    }
+
+    res.json({ ...result, sessionId: activeSessionId, sessionTitle: activeSessionTitle });
+  });
+
+  // -------------------- AI Networking ("Middleman") & Direct Messaging --------------------
+
+  app.get('/api/network/profile', (req, res) => {
+    const profile = getProfileDetails(db, req.user.id);
+    if (!profile) fail(404, 'not_found');
+    res.json(profile);
+  });
+
+  app.patch('/api/network/profile', async (req, res) => {
+    const {
+      bio,
+      profile_summary,
+      interests,
+      beyond_curriculum,
+      help_needs,
+      office_hours,
+      networking_opt_in,
+    } = req.body;
+    const nextBio = bio !== undefined ? String(bio).slice(0, 600) : req.user.bio || '';
+    const nextSummary =
+      profile_summary !== undefined
+        ? String(profile_summary).trim().slice(0, 500)
+        : req.user.profile_summary || req.user.bio || '';
+    const nextOffice =
+      office_hours !== undefined ? String(office_hours).slice(0, 120) : req.user.office_hours || '';
+    const nextInterests =
+      interests !== undefined
+        ? JSON.stringify(mergeUniqueTags([], interests, 12))
+        : req.user.interests || '[]';
+    const nextBeyond =
+      beyond_curriculum !== undefined
+        ? JSON.stringify(mergeUniqueTags([], beyond_curriculum, 12))
+        : req.user.beyond_curriculum || '[]';
+    const nextNeeds =
+      help_needs !== undefined
+        ? JSON.stringify(mergeUniqueTags([], help_needs, 12))
+        : req.user.help_needs || '[]';
+    const nextOptIn =
+      typeof networking_opt_in === 'boolean'
+        ? networking_opt_in
+          ? 1
+          : 0
+        : req.user.networking_opt_in;
+    db.prepare(
+      'UPDATE users SET bio=?,profile_summary=?,interests=?,beyond_curriculum=?,help_needs=?,office_hours=?,networking_opt_in=?,summary_updated_at=? WHERE id=?',
+    ).run(
+      nextBio,
+      nextSummary,
+      nextInterests,
+      nextBeyond,
+      nextNeeds,
+      nextOffice,
+      nextOptIn,
+      new Date().toISOString(),
+      req.user.id,
+    );
+    await refreshUserEmbedding(db, req.user.id);
+    res.json(getProfileDetails(db, req.user.id));
+  });
+
+  app.get('/api/network/matches', (req, res) => {
+    res.json(computeMatches(db, req.user.id));
+  });
+
+  app.post('/api/network/draft-intro', async (req, res) => {
+    limit(req, 'ai', 20, 60000);
+    const { to_user_id, match_type, reason, lang = 'mk' } = req.body;
+    if (
+      !Number.isInteger(Number(to_user_id)) ||
+      !['peer_help', 'shared_interest', 'teacher_support', 'teacher_advanced'].includes(
+        match_type,
+      ) ||
+      !text(reason, 2, 600) ||
+      !['mk', 'sq', 'en'].includes(lang)
+    )
+      fail(400, 'validation');
+    const target = db
+      .prepare('SELECT * FROM users WHERE id=? AND active=1')
+      .get(Number(to_user_id));
+    if (!target) fail(404, 'not_found');
+    const message = await draftNetworkIntro({
+      fromUser: req.user,
+      toUser: target,
+      matchType: match_type,
+      reason,
+      lang,
+    });
+    res.json({ message });
+  });
+
+  app.get('/api/network/connections', (req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT c.*,
+                u_from.name AS from_name, u_from.role AS from_role,
+                u_to.name AS to_name, u_to.role AS to_role,
+                (SELECT content FROM direct_messages dm WHERE dm.connection_id=c.id ORDER BY dm.id DESC LIMIT 1) AS last_message,
+                (SELECT id FROM direct_messages dm WHERE dm.connection_id=c.id ORDER BY dm.id DESC LIMIT 1) AS last_message_id,
+                (SELECT sender_id FROM direct_messages dm WHERE dm.connection_id=c.id ORDER BY dm.id DESC LIMIT 1) AS last_sender_id,
+                (SELECT u.name FROM direct_messages dm JOIN users u ON u.id=dm.sender_id WHERE dm.connection_id=c.id ORDER BY dm.id DESC LIMIT 1) AS last_sender_name,
+                (SELECT created_at FROM direct_messages dm WHERE dm.connection_id=c.id ORDER BY dm.id DESC LIMIT 1) AS last_message_at,
+                (SELECT COUNT(*) FROM direct_messages dm WHERE dm.connection_id=c.id) AS message_count,
+                (SELECT COUNT(*) FROM direct_messages dm WHERE dm.connection_id=c.id AND dm.sender_id != ? AND dm.read_at IS NULL) AS unread_count
+         FROM connections c
+         JOIN users u_from ON u_from.id = c.from_user_id
+         JOIN users u_to ON u_to.id = c.to_user_id
+         WHERE c.from_user_id = ? OR c.to_user_id = ?
+         ORDER BY COALESCE((SELECT created_at FROM direct_messages dm WHERE dm.connection_id=c.id ORDER BY dm.id DESC LIMIT 1), c.created_at) DESC, c.id DESC`,
+      )
+      .all(req.user.id, req.user.id, req.user.id);
+    res.json(rows);
+  });
+
+  app.post('/api/network/connections', (req, res) => {
+    const { to_user_id, match_type, reason, initial_message } = req.body;
+    const toId = Number(to_user_id);
+    if (
+      !Number.isInteger(toId) ||
+      toId === req.user.id ||
+      !['peer_help', 'shared_interest', 'teacher_support', 'teacher_advanced'].includes(
+        match_type,
+      ) ||
+      !text(reason, 2, 600)
+    )
+      fail(400, 'validation');
+    const target = db
+      .prepare('SELECT id FROM users WHERE id=? AND active=1 AND networking_opt_in=1')
+      .get(toId);
+    if (!target) fail(404, 'not_found');
+
+    let conn = db
+      .prepare(
+        `SELECT * FROM connections
+         WHERE ((from_user_id=? AND to_user_id=?) OR (from_user_id=? AND to_user_id=?))
+           AND match_type=?`,
+      )
+      .get(req.user.id, toId, toId, req.user.id, match_type);
+    if (!conn) {
+      const id = db
+        .prepare(
+          'INSERT INTO connections(from_user_id,to_user_id,match_type,reason,status) VALUES(?,?,?,?,?)',
+        )
+        .run(req.user.id, toId, match_type, reason.trim(), 'accepted').lastInsertRowid;
+      conn = db.prepare('SELECT * FROM connections WHERE id=?').get(id);
+    }
+    if (text(initial_message, 1, 2000)) {
+      db.prepare('INSERT INTO direct_messages(connection_id,sender_id,content) VALUES(?,?,?)').run(
+        conn.id,
+        req.user.id,
+        initial_message.trim(),
+      );
+    }
+    res.status(201).json(conn);
+  });
+
+  app.get('/api/network/connections/:id/messages', (req, res) => {
+    const id = Number(req.params.id);
+    const conn = db.prepare('SELECT * FROM connections WHERE id=?').get(id);
+    if (!conn) fail(404, 'not_found');
+    if (conn.from_user_id !== req.user.id && conn.to_user_id !== req.user.id)
+      fail(403, 'forbidden');
+    if (req.query.mark_read === '1') {
+      db.prepare(
+        "UPDATE direct_messages SET read_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE connection_id=? AND sender_id!=? AND read_at IS NULL",
+      ).run(id, req.user.id);
+    }
+    const msgs = db
+      .prepare(
+        `SELECT dm.*, u.name AS sender_name, u.role AS sender_role
+         FROM direct_messages dm
+         JOIN users u ON u.id = dm.sender_id
+         WHERE dm.connection_id = ?
+         ORDER BY dm.id ASC`,
+      )
+      .all(id);
+    res.json(msgs);
+  });
+
+  app.post('/api/network/connections/:id/read', (req, res) => {
+    const id = Number(req.params.id);
+    const conn = db.prepare('SELECT * FROM connections WHERE id=?').get(id);
+    if (!conn) fail(404, 'not_found');
+    if (conn.from_user_id !== req.user.id && conn.to_user_id !== req.user.id)
+      fail(403, 'forbidden');
+    db.prepare(
+      "UPDATE direct_messages SET read_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE connection_id=? AND sender_id!=? AND read_at IS NULL",
+    ).run(id, req.user.id);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/network/connections/:id/messages', (req, res) => {
+    const id = Number(req.params.id);
+    const conn = db.prepare('SELECT * FROM connections WHERE id=?').get(id);
+    if (!conn) fail(404, 'not_found');
+    if (conn.from_user_id !== req.user.id && conn.to_user_id !== req.user.id)
+      fail(403, 'forbidden');
+    if (!text(req.body.content, 1, 2000)) fail(400, 'validation');
+    const mid = db
+      .prepare('INSERT INTO direct_messages(connection_id,sender_id,content) VALUES(?,?,?)')
+      .run(id, req.user.id, req.body.content.trim()).lastInsertRowid;
+    const msg = db
+      .prepare(
+        `SELECT dm.*, u.name AS sender_name, u.role AS sender_role
+         FROM direct_messages dm JOIN users u ON u.id = dm.sender_id WHERE dm.id = ?`,
+      )
+      .get(mid);
+    res.status(201).json(msg);
   });
   app.patch('/api/profile', (req, res) => {
-    const { name, email, lang, student_id = '', avatar = '' } = req.body;
+    const {
+      name = req.user.name,
+      email = req.user.email,
+      lang = req.user.lang,
+      student_id = req.user.student_id || '',
+      avatar = req.user.avatar || '',
+    } = req.body;
     if (
       !text(name, 2, 80) ||
       !text(email, 3, 254) ||

@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+.venv
+.stack-data
+data
+dist
+node_modules
+backend
+frontend
+test-results

@@ -1,13 +1,48 @@
 const englishLabels = {
-  'Цели на учењето': 'Learning objectives', 'По часот ученикот ќе може да го објасни клучниот концепт, да реши основна задача и да го образложи одговорот со пример.': 'By the end of the lesson, students will be able to explain the key concept, solve a basic problem, and justify an answer with an example.',
-  'Вовед': 'Introduction', 'Поставете прашање: „Што веќе знаеме за оваа тема?“ Запишете ги идеите на табла и поврзете ги со целите на часот.': 'Ask: “What do we already know about this topic?” Record ideas on the board and connect them to the lesson objectives.',
-  'Клучни концепти': 'Key concepts', 'Активности и примена': 'Activities and application', 'Работете во парови:': 'Work in pairs:', 'Самостојна примена:': 'Independent practice:', 'Споредете ги пристапите. Објаснете зошто секој чекор е важен.': 'Compare approaches. Explain why each step matters.',
-  'Резиме и проверка': 'Summary and check', 'Излезно ливче: напиши еден нов поим и едно прашање што сè уште го имаш.': 'Exit ticket: write one new concept and one question you still have.',
-  'Вежби': 'Exercises', 'Основно': 'Beginner', 'Средно': 'Intermediate', 'Напредно': 'Advanced', 'Упатство: прикажи ги чекорите и образложи го одговорот.': 'Instructions: show your steps and explain your answer.', 'Решенија за наставникот': 'Teacher solutions',
-  'Важни поими': 'Important terms', 'Решен пример': 'Worked example', 'Запомни': 'Remember', 'Домашна работа': 'Homework', 'Запиши го објаснувањето со свои зборови и подготви прашање за следниот час.': 'Write the explanation in your own words and prepare a question for the next lesson.',
-  'Идеја за час': 'Lesson idea', 'Пробајте го пристапот „размисли — сподели со партнер — дискутирај“.': 'Try the “think—pair—share” approach.', 'Дајте две минути за самостојно размислување, па три минути за работа во парови.': 'Allow two minutes for individual thinking, then three minutes for pair work.', 'Побарајте секој пар да го објасни пристапот, не само одговорот.': 'Ask each pair to explain its approach, not just the answer.', 'Прво насока:': 'First, a hint:', 'Пробај самостојно:': 'Try it yourself:', 'Побарај „решение“ кога ќе бидеш подготвен да го споредиш одговорот.': 'Ask for “solution” when you are ready to check your answer.', 'Ова е ограничен демо пример. Поврзете AI за одговор на секое прашање.': 'This is a limited demo example. Connect AI for answers to any question.',
+  'Цели на учењето': 'Learning objectives',
+  'По часот ученикот ќе може да го објасни клучниот концепт, да реши основна задача и да го образложи одговорот со пример.':
+    'By the end of the lesson, students will be able to explain the key concept, solve a basic problem, and justify an answer with an example.',
+  Вовед: 'Introduction',
+  'Поставете прашање: „Што веќе знаеме за оваа тема?“ Запишете ги идеите на табла и поврзете ги со целите на часот.':
+    'Ask: “What do we already know about this topic?” Record ideas on the board and connect them to the lesson objectives.',
+  'Клучни концепти': 'Key concepts',
+  'Активности и примена': 'Activities and application',
+  'Работете во парови:': 'Work in pairs:',
+  'Самостојна примена:': 'Independent practice:',
+  'Споредете ги пристапите. Објаснете зошто секој чекор е важен.':
+    'Compare approaches. Explain why each step matters.',
+  'Резиме и проверка': 'Summary and check',
+  'Излезно ливче: напиши еден нов поим и едно прашање што сè уште го имаш.':
+    'Exit ticket: write one new concept and one question you still have.',
+  Вежби: 'Exercises',
+  Основно: 'Beginner',
+  Средно: 'Intermediate',
+  Напредно: 'Advanced',
+  'Упатство: прикажи ги чекорите и образложи го одговорот.':
+    'Instructions: show your steps and explain your answer.',
+  'Решенија за наставникот': 'Teacher solutions',
+  'Важни поими': 'Important terms',
+  'Решен пример': 'Worked example',
+  Запомни: 'Remember',
+  'Домашна работа': 'Homework',
+  'Запиши го објаснувањето со свои зборови и подготви прашање за следниот час.':
+    'Write the explanation in your own words and prepare a question for the next lesson.',
+  'Идеја за час': 'Lesson idea',
+  'Пробајте го пристапот „размисли — сподели со партнер — дискутирај“.':
+    'Try the “think—pair—share” approach.',
+  'Дајте две минути за самостојно размислување, па три минути за работа во парови.':
+    'Allow two minutes for individual thinking, then three minutes for pair work.',
+  'Побарајте секој пар да го објасни пристапот, не само одговорот.':
+    'Ask each pair to explain its approach, not just the answer.',
+  'Прво насока:': 'First, a hint:',
+  'Пробај самостојно:': 'Try it yourself:',
+  'Побарај „решение“ кога ќе бидеш подготвен да го споредиш одговорот.':
+    'Ask for “solution” when you are ready to check your answer.',
+  'Ова е ограничен демо пример. Поврзете AI за одговор на секое прашање.':
+    'This is a limited demo example. Connect AI for answers to any question.',
 };
-const choose = (lang, mk, sq, en) => (lang === 'sq' ? sq : lang === 'en' ? en ?? englishLabels[mk] ?? mk : mk);
+const choose = (lang, mk, sq, en) =>
+  lang === 'sq' ? sq : lang === 'en' ? (en ?? englishLabels[mk] ?? mk) : mk;
 const datasets = {
   math: {
     mk: {
@@ -333,47 +368,177 @@ const datasets = {
 
 // Authored English examples keep offline generated files in the language the
 // teacher selected instead of silently falling back to Macedonian.
-Object.assign(datasets.math, { en: {
-  title: 'Quadratic Equations',
-  definition: 'A quadratic equation has the form ax² + bx + c = 0, where a ≠ 0. The discriminant D = b² − 4ac determines the number of real solutions.',
-  example: 'Example: x² − 5x + 6 = 0. Find two numbers whose product is 6 and sum is 5: 2 and 3. So (x − 2)(x − 3) = 0, giving x = 2 or x = 3. Check: 4 − 10 + 6 = 0 and 9 − 15 + 6 = 0.',
-  summary: 'If D > 0, there are two distinct real solutions; if D = 0, there is one repeated real solution; if D < 0, there are no real solutions. Formula: x = (−b ± √D) / (2a).',
-  exercises: ['Solve x² = 9.', 'Solve x² − 7x + 12 = 0.', 'A rectangle has an area of 40 cm². Its length is 3 cm greater than its width. Find both sides.'],
-  solutions: ['x = −3 or x = 3. Both numbers square to 9.', '(x − 3)(x − 4) = 0, so x = 3 or x = 4.', 'w(w + 3) = 40 → w² + 3w − 40 = 0 → (w + 8)(w − 5) = 0. Since the width is positive, w = 5 cm and the length is 8 cm.'],
-  questions: [['What are the solutions of x² = 16?', ['−4 and 4', 'Only 4', '−8 and 8'], '−4 and 4', 'Both −4 and 4 square to 16.'], ['The equation x² + 1 = 0 has real solutions.', ['True', 'False'], 'False', 'The square of a real number is non-negative, so x² cannot equal −1.'], ['What is the discriminant of x² − 6x + 9 = 0?', [], '0', 'D = (−6)² − 4 · 1 · 9 = 36 − 36 = 0.']],
-} });
-Object.assign(datasets.code, { en: {
-  title: 'Loops in Python',
-  definition: 'A loop is a structure that repeats instructions. A for loop visits items in a sequence; a while loop repeats as long as its condition is true. Indentation marks the loop body.',
-  example: 'Example:\nfor i in range(1, 4):\n    print(i)\nThis code prints 1, 2, and 3. The upper bound 4 is not included.',
-  summary: 'Use for when the collection or number of repetitions is known. Use while when repetition depends on a condition. Update the control variable to avoid an infinite loop.',
-  exercises: ['Write a loop that prints the numbers from 1 to 3.', 'Use a loop to calculate the sum of the numbers from 1 to 10.', 'Write a program that checks whether 17 is prime by testing divisors up to its square root.'],
-  solutions: ['for i in range(1, 4):\n    print(i)', 'total = 0\nfor i in range(1, 11):\n    total += i\nprint(total)  # 55', 'n = 17\nis_prime = n >= 2\nfor d in range(2, int(n ** 0.5) + 1):\n    if n % d == 0:\n        is_prime = False\n        break\nprint(is_prime)  # True'],
-  questions: [['How many repetitions are in for i in range(3)?', ['3', '4', '2'], '3', 'range(3) gives the values 0, 1, and 2.'], ['A while loop must run at least once.', ['True', 'False'], 'False', 'If the condition is false at the start, the body does not run.'], ['What is the sum of the numbers in range(1, 5)?', [], '10', '1 + 2 + 3 + 4 = 10. The upper bound 5 is excluded.']],
-} });
-Object.assign(datasets.bio, { en: {
-  title: 'Photosynthesis',
-  definition: 'Photosynthesis is the process by which plants convert light energy into chemical energy. With the help of chlorophyll, water and carbon dioxide are used to produce glucose and oxygen.',
-  example: 'Example: a plant in the light can produce glucose. A leaf covered with opaque paper receives no light. After proper preparation, an iodine test can reveal a difference in starch. A teacher should conduct the demonstration with suitable laboratory equipment.',
-  summary: '6CO₂ + 6H₂O + light energy → C₆H₁₂O₆ + 6O₂. Chloroplasts are the organelles where photosynthesis takes place. Light, CO₂ availability, and temperature affect its rate.',
-  exercises: ['Name the two main inputs of photosynthesis.', 'Explain why a plant grows more slowly when it does not receive enough light.', 'Propose a controlled experiment to investigate how light affects photosynthesis.'],
-  solutions: ['Water (H₂O) and carbon dioxide (CO₂). Light is the energy source.', 'Less light means less energy for photosynthesis, so less glucose is produced when other conditions stay the same.', 'Use plants of the same type and size, with equal water, temperature, and CO₂; change only light intensity. Measure oxygen released over the same period and repeat the trials.'],
-  questions: [['Which organelle carries out photosynthesis?', ['Chloroplast', 'Nucleus', 'Ribosome'], 'Chloroplast', 'Chloroplasts contain chlorophyll, which absorbs light.'], ['Oxygen is released during photosynthesis.', ['True', 'False'], 'True', 'Oxygen is one of the products of photosynthesis.'], ['How many CO₂ molecules appear on the left side of the balanced equation for one glucose molecule?', [], '6', 'Glucose has 6 carbon atoms, so 6 CO₂ molecules are needed.']],
-} });
-Object.assign(datasets.history, { en: {
-  title: 'The Industrial Revolution',
-  definition: 'The Industrial Revolution was the shift from mainly manual and craft production to machine production in factories. It began in Great Britain in the second half of the eighteenth century.',
-  example: 'Example: mechanized textile production increased productivity. The steam engine allowed factories to rely less on water power.',
-  summary: 'Key concepts: mechanization, the factory system, urbanization, and the steam engine. Effects included increased production, migration to cities, and changes in working conditions.',
-  exercises: ['In which country did the Industrial Revolution begin?', 'Name two effects of mechanization.', 'Compare the effects of the factory system on owners and workers.'],
-  solutions: ['Great Britain.', 'Increased productivity and urbanization.', 'Owners could increase production and profit. Workers gained paid employment but often faced long shifts and dangerous conditions.'],
-  questions: [['Where did the Industrial Revolution begin?', ['Great Britain', 'Japan', 'Brazil'], 'Great Britain', 'Early industrialization began in Great Britain.'], ['Urbanization means the growth of cities.', ['True', 'False'], 'True', 'Factory jobs drew people to cities.'], ['In which century did the Industrial Revolution begin? Enter a number.', [], '18', 'It began in the second half of the eighteenth century.']],
-} });
+Object.assign(datasets.math, {
+  en: {
+    title: 'Quadratic Equations',
+    definition:
+      'A quadratic equation has the form ax² + bx + c = 0, where a ≠ 0. The discriminant D = b² − 4ac determines the number of real solutions.',
+    example:
+      'Example: x² − 5x + 6 = 0. Find two numbers whose product is 6 and sum is 5: 2 and 3. So (x − 2)(x − 3) = 0, giving x = 2 or x = 3. Check: 4 − 10 + 6 = 0 and 9 − 15 + 6 = 0.',
+    summary:
+      'If D > 0, there are two distinct real solutions; if D = 0, there is one repeated real solution; if D < 0, there are no real solutions. Formula: x = (−b ± √D) / (2a).',
+    exercises: [
+      'Solve x² = 9.',
+      'Solve x² − 7x + 12 = 0.',
+      'A rectangle has an area of 40 cm². Its length is 3 cm greater than its width. Find both sides.',
+    ],
+    solutions: [
+      'x = −3 or x = 3. Both numbers square to 9.',
+      '(x − 3)(x − 4) = 0, so x = 3 or x = 4.',
+      'w(w + 3) = 40 → w² + 3w − 40 = 0 → (w + 8)(w − 5) = 0. Since the width is positive, w = 5 cm and the length is 8 cm.',
+    ],
+    questions: [
+      [
+        'What are the solutions of x² = 16?',
+        ['−4 and 4', 'Only 4', '−8 and 8'],
+        '−4 and 4',
+        'Both −4 and 4 square to 16.',
+      ],
+      [
+        'The equation x² + 1 = 0 has real solutions.',
+        ['True', 'False'],
+        'False',
+        'The square of a real number is non-negative, so x² cannot equal −1.',
+      ],
+      [
+        'What is the discriminant of x² − 6x + 9 = 0?',
+        [],
+        '0',
+        'D = (−6)² − 4 · 1 · 9 = 36 − 36 = 0.',
+      ],
+    ],
+  },
+});
+Object.assign(datasets.code, {
+  en: {
+    title: 'Loops in Python',
+    definition:
+      'A loop is a structure that repeats instructions. A for loop visits items in a sequence; a while loop repeats as long as its condition is true. Indentation marks the loop body.',
+    example:
+      'Example:\nfor i in range(1, 4):\n    print(i)\nThis code prints 1, 2, and 3. The upper bound 4 is not included.',
+    summary:
+      'Use for when the collection or number of repetitions is known. Use while when repetition depends on a condition. Update the control variable to avoid an infinite loop.',
+    exercises: [
+      'Write a loop that prints the numbers from 1 to 3.',
+      'Use a loop to calculate the sum of the numbers from 1 to 10.',
+      'Write a program that checks whether 17 is prime by testing divisors up to its square root.',
+    ],
+    solutions: [
+      'for i in range(1, 4):\n    print(i)',
+      'total = 0\nfor i in range(1, 11):\n    total += i\nprint(total)  # 55',
+      'n = 17\nis_prime = n >= 2\nfor d in range(2, int(n ** 0.5) + 1):\n    if n % d == 0:\n        is_prime = False\n        break\nprint(is_prime)  # True',
+    ],
+    questions: [
+      [
+        'How many repetitions are in for i in range(3)?',
+        ['3', '4', '2'],
+        '3',
+        'range(3) gives the values 0, 1, and 2.',
+      ],
+      [
+        'A while loop must run at least once.',
+        ['True', 'False'],
+        'False',
+        'If the condition is false at the start, the body does not run.',
+      ],
+      [
+        'What is the sum of the numbers in range(1, 5)?',
+        [],
+        '10',
+        '1 + 2 + 3 + 4 = 10. The upper bound 5 is excluded.',
+      ],
+    ],
+  },
+});
+Object.assign(datasets.bio, {
+  en: {
+    title: 'Photosynthesis',
+    definition:
+      'Photosynthesis is the process by which plants convert light energy into chemical energy. With the help of chlorophyll, water and carbon dioxide are used to produce glucose and oxygen.',
+    example:
+      'Example: a plant in the light can produce glucose. A leaf covered with opaque paper receives no light. After proper preparation, an iodine test can reveal a difference in starch. A teacher should conduct the demonstration with suitable laboratory equipment.',
+    summary:
+      '6CO₂ + 6H₂O + light energy → C₆H₁₂O₆ + 6O₂. Chloroplasts are the organelles where photosynthesis takes place. Light, CO₂ availability, and temperature affect its rate.',
+    exercises: [
+      'Name the two main inputs of photosynthesis.',
+      'Explain why a plant grows more slowly when it does not receive enough light.',
+      'Propose a controlled experiment to investigate how light affects photosynthesis.',
+    ],
+    solutions: [
+      'Water (H₂O) and carbon dioxide (CO₂). Light is the energy source.',
+      'Less light means less energy for photosynthesis, so less glucose is produced when other conditions stay the same.',
+      'Use plants of the same type and size, with equal water, temperature, and CO₂; change only light intensity. Measure oxygen released over the same period and repeat the trials.',
+    ],
+    questions: [
+      [
+        'Which organelle carries out photosynthesis?',
+        ['Chloroplast', 'Nucleus', 'Ribosome'],
+        'Chloroplast',
+        'Chloroplasts contain chlorophyll, which absorbs light.',
+      ],
+      [
+        'Oxygen is released during photosynthesis.',
+        ['True', 'False'],
+        'True',
+        'Oxygen is one of the products of photosynthesis.',
+      ],
+      [
+        'How many CO₂ molecules appear on the left side of the balanced equation for one glucose molecule?',
+        [],
+        '6',
+        'Glucose has 6 carbon atoms, so 6 CO₂ molecules are needed.',
+      ],
+    ],
+  },
+});
+Object.assign(datasets.history, {
+  en: {
+    title: 'The Industrial Revolution',
+    definition:
+      'The Industrial Revolution was the shift from mainly manual and craft production to machine production in factories. It began in Great Britain in the second half of the eighteenth century.',
+    example:
+      'Example: mechanized textile production increased productivity. The steam engine allowed factories to rely less on water power.',
+    summary:
+      'Key concepts: mechanization, the factory system, urbanization, and the steam engine. Effects included increased production, migration to cities, and changes in working conditions.',
+    exercises: [
+      'In which country did the Industrial Revolution begin?',
+      'Name two effects of mechanization.',
+      'Compare the effects of the factory system on owners and workers.',
+    ],
+    solutions: [
+      'Great Britain.',
+      'Increased productivity and urbanization.',
+      'Owners could increase production and profit. Workers gained paid employment but often faced long shifts and dangerous conditions.',
+    ],
+    questions: [
+      [
+        'Where did the Industrial Revolution begin?',
+        ['Great Britain', 'Japan', 'Brazil'],
+        'Great Britain',
+        'Early industrialization began in Great Britain.',
+      ],
+      [
+        'Urbanization means the growth of cities.',
+        ['True', 'False'],
+        'True',
+        'Factory jobs drew people to cities.',
+      ],
+      [
+        'In which century did the Industrial Revolution begin? Enter a number.',
+        [],
+        '18',
+        'It began in the second half of the eighteenth century.',
+      ],
+    ],
+  },
+});
 
 export function demoPackage(config = {}) {
   const lang = config.lang === 'sq' ? 'sq' : config.lang === 'en' ? 'en' : 'mk',
     t = (a, b, c) => choose(lang, a, b, c),
-    d = (datasets[config.subject] || datasets.math)[lang] || (datasets[config.subject] || datasets.math).mk;
+    d =
+      (datasets[config.subject] || datasets.math)[lang] ||
+      (datasets[config.subject] || datasets.math).mk;
   const duration = Number(config.duration) || 45;
   const intro = Math.round(duration * 0.15),
     concept = Math.round(duration * 0.3),

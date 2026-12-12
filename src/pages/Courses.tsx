@@ -49,12 +49,14 @@ export function Library({
         </select>
       </div>
       <MaterialList
-        materials={data.materials.filter(
-          (m) =>
-            m.lang === lang &&
-            m.title.toLowerCase().includes(query.toLowerCase()) &&
-            (!course || m.course_id === Number(course)),
-        ).sort((a, b) => b.created_at.localeCompare(a.created_at))}
+        materials={data.materials
+          .filter(
+            (m) =>
+              m.lang === lang &&
+              m.title.toLowerCase().includes(query.toLowerCase()) &&
+              (!course || m.course_id === Number(course)),
+          )
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))}
         t={t}
         onOpen={open}
       />
@@ -96,7 +98,9 @@ export function Courses({
     <>
       <PageTitle
         title={
-          c ? (t(c.title, c.title_sq, c.title_en || c.title)) : t('Знаењето отвора врати.', 'Dija hap dyer.', 'Knowledge opens doors.')
+          c
+            ? t(c.title, c.title_sq, c.title_en || c.title)
+            : t('Знаењето отвора врати.', 'Dija hap dyer.', 'Knowledge opens doors.')
         }
         sub={
           c
@@ -105,7 +109,11 @@ export function Courses({
               : lang === 'sq'
                 ? c.description_sq
                 : c.description_en || c.description
-            : t('Истражи, создавај и учи — еден курс во исто време.', 'Eksploro, krijo dhe mëso — një kurs në një kohë.', 'Explore, create, and learn — one course at a time.')
+            : t(
+                'Истражи, создавај и учи — еден курс во исто време.',
+                'Eksploro, krijo dhe mëso — një kurs në një kohë.',
+                'Explore, create, and learn — one course at a time.',
+              )
         }
       />
       {c ? (
@@ -136,7 +144,9 @@ export function Courses({
                   })
                 }
               >
-                {c.enrolled ? t('Отпиши се', 'Çregjistrohu', 'Unenroll') : t('Запиши се', 'Regjistrohu', 'Enroll')}
+                {c.enrolled
+                  ? t('Отпиши се', 'Çregjistrohu', 'Unenroll')
+                  : t('Запиши се', 'Regjistrohu', 'Enroll')}
               </button>
             )}
           </div>
@@ -168,7 +178,11 @@ export function Courses({
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('Пронајди го следниот интерес…', 'Gjej interesin tënd të radhës…', 'Find your next interest…')}
+                placeholder={t(
+                  'Пронајди го следниот интерес…',
+                  'Gjej interesin tënd të radhës…',
+                  'Find your next interest…',
+                )}
                 aria-label={t('Пребарај курсеви', 'Kërko kurse', 'Search courses')}
               />
             </div>
@@ -192,24 +206,38 @@ export function Courses({
                 });
               }}
             >
-              <h3>{t('Простор за нова идеја', 'Hapësirë për një ide të re', 'Space for a new idea')}</h3>
+              <h3>
+                {t('Простор за нова идеја', 'Hapësirë për një ide të re', 'Space for a new idea')}
+              </h3>
               <div className="form-grid">
-                <Field label={t('Наслов на македонски', 'Titulli në maqedonisht', 'Title in Macedonian')}>
+                <Field
+                  label={t('Наслов на македонски', 'Titulli në maqedonisht', 'Title in Macedonian')}
+                >
                   <input name="title" required maxLength={100} />
                 </Field>
                 <Field label={t('Наслов на албански', 'Titulli në shqip', 'Title in Albanian')}>
                   <input name="title_sq" required maxLength={100} />
                 </Field>
-                <Field label={t('Опис на македонски', 'Përshkrimi në maqedonisht', 'Description in Macedonian')}>
+                <Field
+                  label={t(
+                    'Опис на македонски',
+                    'Përshkrimi në maqedonisht',
+                    'Description in Macedonian',
+                  )}
+                >
                   <textarea name="description" required maxLength={500} />
                 </Field>
-                <Field label={t('Опис на албански', 'Përshkrimi në shqip', 'Description in Albanian')}>
+                <Field
+                  label={t('Опис на албански', 'Përshkrimi në shqip', 'Description in Albanian')}
+                >
                   <textarea name="description_sq" required maxLength={500} />
                 </Field>
                 <Field label={t('Наслов на англиски', 'Titulli në anglisht', 'Title in English')}>
                   <input name="title_en" required maxLength={100} />
                 </Field>
-                <Field label={t('Опис на англиски', 'Përshkrimi në anglisht', 'Description in English')}>
+                <Field
+                  label={t('Опис на англиски', 'Përshkrimi në anglisht', 'Description in English')}
+                >
                   <textarea name="description_en" required maxLength={500} />
                 </Field>
                 <Field label={t('Предмет', 'Lënda', 'Subject')}>
@@ -238,7 +266,9 @@ export function Courses({
           )}
           {cards(
             data.courses.filter((c) =>
-              (t(c.title, c.title_sq, c.title_en || c.title)).toLowerCase().includes(query.toLowerCase()),
+              t(c.title, c.title_sq, c.title_en || c.title)
+                .toLowerCase()
+                .includes(query.toLowerCase()),
             ),
           )}
         </>
@@ -273,7 +303,9 @@ export function CourseEditor({
         <Field label={t('Наслов на албански', 'Titulli në shqip', 'Title in Albanian')}>
           <input name="title_sq" defaultValue={course.title_sq} maxLength={100} required />
         </Field>
-        <Field label={t('Опис на македонски', 'Përshkrimi në maqedonisht', 'Description in Macedonian')}>
+        <Field
+          label={t('Опис на македонски', 'Përshkrimi në maqedonisht', 'Description in Macedonian')}
+        >
           <textarea name="description" defaultValue={course.description} maxLength={500} required />
         </Field>
         <Field label={t('Опис на албански', 'Përshkrimi në shqip', 'Description in Albanian')}>
@@ -288,7 +320,12 @@ export function CourseEditor({
           <input name="title_en" defaultValue={course.title_en} maxLength={100} required />
         </Field>
         <Field label={t('Опис на англиски', 'Përshkrimi në anglisht', 'Description in English')}>
-          <textarea name="description_en" defaultValue={course.description_en} maxLength={500} required />
+          <textarea
+            name="description_en"
+            defaultValue={course.description_en}
+            maxLength={500}
+            required
+          />
         </Field>
       </div>
       <button className="button primary" disabled={busy}>

@@ -48,8 +48,16 @@ export function Generator({
   return (
     <>
       <PageTitle
-        title={t('Твојата идеја. Цел свет можности.', 'Ideja jote. Një botë mundësish.', 'Your idea. A world of possibilities.')}
-        sub={t('Од тема до целосен час, со вашиот AI наставен асистент.', 'Nga tema te një orë e plotë, me asistentin tuaj AI të mësimdhënies.', 'From topic to a complete lesson, with your AI teaching assistant.')}
+        title={t(
+          'Твојата идеја. Цел свет можности.',
+          'Ideja jote. Një botë mundësish.',
+          'Your idea. A world of possibilities.',
+        )}
+        sub={t(
+          'Од тема до целосен час, со вашиот AI наставен асистент.',
+          'Nga tema te një orë e plotë, me asistentin tuaj AI të mësimdhënies.',
+          'From topic to a complete lesson, with your AI teaching assistant.',
+        )}
       />
       {result ? (
         <>
@@ -85,9 +93,19 @@ export function Generator({
             <div className="form-section-heading">
               <span className="step-number">01</span>
               <div>
-                <h3>{t('Да почнеме со основите', 'Le të fillojmë me bazat', 'Let\'s start with the basics')}</h3>
+                <h3>
+                  {t(
+                    'Да почнеме со основите',
+                    'Le të fillojmë me bazat',
+                    "Let's start with the basics",
+                  )}
+                </h3>
                 <p>
-                  {t('Кажете ни што ќе учат вашите ученици.', 'Na tregoni çfarë do të mësojnë nxënësit tuaj.', 'Tell us what your students will learn.')}
+                  {t(
+                    'Кажете ни што ќе учат вашите ученици.',
+                    'Na tregoni çfarë do të mësojnë nxënësit tuaj.',
+                    'Tell us what your students will learn.',
+                  )}
                 </p>
               </div>
             </div>
@@ -109,13 +127,23 @@ export function Generator({
                 </select>
               </Field>
               <div className="span-two">
-                <Field label={t('Тема или наслов на лекцијата', 'Tema ose titulli i mësimit', 'Lesson topic or title')}>
+                <Field
+                  label={t(
+                    'Тема или наслов на лекцијата',
+                    'Tema ose titulli i mësimit',
+                    'Lesson topic or title',
+                  )}
+                >
                   <input
                     name="topic"
                     required
                     minLength={3}
                     maxLength={160}
-                    placeholder={t('На пр. Квадратни равенки', 'P.sh. Ekuacionet kuadratike', 'e.g. Quadratic equations')}
+                    placeholder={t(
+                      'На пр. Квадратни равенки',
+                      'P.sh. Ekuacionet kuadratike',
+                      'e.g. Quadratic equations',
+                    )}
                   />
                 </Field>
               </div>
@@ -131,7 +159,9 @@ export function Generator({
               <Field label={t('Одделение / година', 'Klasa / viti', 'Grade / year')}>
                 <input name="grade" type="number" required min={1} max={12} defaultValue={1} />
               </Field>
-              <Field label={t('Времетраење (минути)', 'Kohëzgjatja (minuta)', 'Duration (minutes)')}>
+              <Field
+                label={t('Времетраење (минути)', 'Kohëzgjatja (minuta)', 'Duration (minutes)')}
+              >
                 <input
                   name="duration"
                   type="number"
@@ -148,22 +178,40 @@ export function Generator({
               <div>
                 <h3>{t('Додајте малку контекст', 'Shtoni pak kontekst', 'Add some context')}</h3>
                 <p>
-                  {t('Наставна програма, белешки или ваши насоки.', 'Program mësimor, shënime ose udhëzimet tuaja.', 'Curriculum, notes, or your guidelines.')}
+                  {t(
+                    'Наставна програма, белешки или ваши насоки.',
+                    'Program mësimor, shënime ose udhëzimet tuaja.',
+                    'Curriculum, notes, or your guidelines.',
+                  )}
                 </p>
               </div>
             </div>
-            <Field label={t('Наставна програма (опционално)', 'Programi mësimor (opsional)', 'Curriculum (optional)')}>
+            <Field
+              label={t(
+                'Наставна програма (опционално)',
+                'Programi mësimor (opsional)',
+                'Curriculum (optional)',
+              )}
+            >
               <textarea
                 rows={5}
                 value={curriculum}
                 onChange={(e) => setCurriculum(e.target.value)}
                 maxLength={16000}
-                placeholder={t('Внесете ги целите, концептите или текстот од вашиот материјал…', 'Shkruani objektivat, konceptet ose tekstin nga materiali juaj…', 'Enter objectives, concepts, or text from your material…')}
+                placeholder={t(
+                  'Внесете ги целите, концептите или текстот од вашиот материјал…',
+                  'Shkruani objektivat, konceptet ose tekstin nga materiali juaj…',
+                  'Enter objectives, concepts, or text from your material…',
+                )}
               />
             </Field>
             <label className="upload">
               <Upload size={18} />
-              {t('Прикачи .txt или .md (до 100 KB)', 'Ngarko .txt ose .md (deri 100 KB)', 'Attach .txt or .md (up to 100 KB)')}
+              {t(
+                'Прикачи .txt или .md (до 100 KB)',
+                'Ngarko .txt ose .md (deri 100 KB)',
+                'Attach .txt or .md (up to 100 KB)',
+              )}
               <input
                 type="file"
                 accept=".txt,.md,text/plain,text/markdown"
@@ -177,29 +225,63 @@ export function Generator({
                 }}
               />
             </label>
-            <Field label={t('Дополнителни насоки (опционално)', 'Udhëzime shtesë (opsionale)', 'Additional instructions (optional)')}>
+            <Field
+              label={t(
+                'Дополнителни насоки (опционално)',
+                'Udhëzime shtesë (opsionale)',
+                'Additional instructions (optional)',
+              )}
+            >
               <textarea
                 name="instructions"
                 rows={2}
                 maxLength={2000}
-                placeholder={t('На пр. Вклучи групна работа и примери од секојдневието.', 'P.sh. Përfshi punë në grup dhe shembuj nga jeta e përditshme.', 'e.g. Include group work and everyday examples.')}
+                placeholder={t(
+                  'На пр. Вклучи групна работа и примери од секојдневието.',
+                  'P.sh. Përfshi punë në grup dhe shembuj nga jeta e përditshme.',
+                  'e.g. Include group work and everyday examples.',
+                )}
               />
             </Field>
             <button className="button primary full" disabled={busy || !courses.length}>
               {busy ? <LoaderCircle size={18} className="spin" /> : <Sparkles size={18} />}
               {busy
-                ? t('Ја подготвуваме вашата идеја…', 'Po përgatisim idenë tuaj…', 'Preparing your idea…')
-                : t('Генерирај наставен пакет', 'Gjenero paketën mësimore', 'Generate teaching package')}
+                ? t(
+                    'Ја подготвуваме вашата идеја…',
+                    'Po përgatisim idenë tuaj…',
+                    'Preparing your idea…',
+                  )
+                : t(
+                    'Генерирај наставен пакет',
+                    'Gjenero paketën mësimore',
+                    'Generate teaching package',
+                  )}
             </button>
-            {!courses.length && <p>{t('Прво создајте курс.', 'Krijoni fillimisht një kurs.', 'Create a course first.')}</p>}
+            {!courses.length && (
+              <p>
+                {t('Прво создајте курс.', 'Krijoni fillimisht një kurs.', 'Create a course first.')}
+              </p>
+            )}
           </form>
           <aside>
             <div className="panel generation-info">
               <span className="mini-icon green">
                 <Sparkles />
               </span>
-              <h3>{t('Една идеја. Четири можности.', 'Një ide. Katër mundësi.', 'One idea. Four possibilities.')}</h3>
-              <p>{t('Вашиот наставен пакет вклучува:', 'Paketa juaj mësimore përfshin:', 'Your teaching package includes:')}</p>
+              <h3>
+                {t(
+                  'Една идеја. Четири можности.',
+                  'Një ide. Katër mundësi.',
+                  'One idea. Four possibilities.',
+                )}
+              </h3>
+              <p>
+                {t(
+                  'Вашиот наставен пакет вклучува:',
+                  'Paketa juaj mësimore përfshin:',
+                  'Your teaching package includes:',
+                )}
+              </p>
               {[
                 [
                   BookOpen,
@@ -365,7 +447,9 @@ export function MaterialView({
                 )
               : 'Qwen AI'}
           </span>
-          <span className="badge">{m.lang === 'mk' ? 'Македонски' : m.lang === 'sq' ? 'Shqip' : 'English'}</span>
+          <span className="badge">
+            {m.lang === 'mk' ? 'Македонски' : m.lang === 'sq' ? 'Shqip' : 'English'}
+          </span>
           <span className="badge">
             {m.shared
               ? t('Споделено со запишаните ученици', 'Ndarë me nxënësit e regjistruar')
@@ -398,7 +482,11 @@ export function MaterialView({
       {teacher && (
         <div className="row between spaced no-print">
           <span className="muted">
-            {t('Уреди ја содржината или пробај нов пристап.', 'Redakto përmbajtjen ose provo një qasje të re.', 'Edit the content or try a new approach.')}
+            {t(
+              'Уреди ја содржината или пробај нов пристап.',
+              'Redakto përmbajtjen ose provo një qasje të re.',
+              'Edit the content or try a new approach.',
+            )}
           </span>
           <div className="row">
             <select

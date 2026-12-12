@@ -27,6 +27,9 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { FloatingMessages } from './components/FloatingMessages';
+import { ReadinessGauge } from './components/ReadinessGauge';
+
 import {
   CourseArt,
   Empty,
@@ -43,15 +46,40 @@ import { displayDate } from './date';
 import { english } from './english';
 import { Courses, Library } from './pages/Courses';
 import { Chat, Learning, Progress } from './pages/Learning';
+import { Networking } from './pages/Networking';
 import { Generator, MaterialView } from './pages/Teaching';
 import { api, type Course, type Lang, type Material, type Snapshot, type User } from './types';
 const errors: Record<string, [string, string, string]> = {
-  invalid_credentials: ['Неточна е-пошта или лозинка.', 'Email ose fjalëkalim i pasaktë.', 'Incorrect email or password.'],
-  email_exists: ['Е-поштата веќе се користи.', 'Email-i është në përdorim.', 'This email is already in use.'],
-  validation: ['Проверете ги внесените податоци.', 'Kontrolloni të dhënat.', 'Check the information you entered.'],
-  forbidden: ['Немате пристап до оваа содржина.', 'Nuk keni qasje në këtë përmbajtje.', 'You do not have access to this content.'],
-  rate_limit: ['Премногу обиди. Обидете се подоцна.', 'Shumë përpjekje. Provoni më vonë.', 'Too many attempts. Try again later.'],
-  request_failed: ['Барањето не успеа. Обидете се повторно.', 'Kërkesa dështoi. Provoni përsëri.', 'The request failed. Try again.'],
+  invalid_credentials: [
+    'Неточна е-пошта или лозинка.',
+    'Email ose fjalëkalim i pasaktë.',
+    'Incorrect email or password.',
+  ],
+  email_exists: [
+    'Е-поштата веќе се користи.',
+    'Email-i është në përdorim.',
+    'This email is already in use.',
+  ],
+  validation: [
+    'Проверете ги внесените податоци.',
+    'Kontrolloni të dhënat.',
+    'Check the information you entered.',
+  ],
+  forbidden: [
+    'Немате пристап до оваа содржина.',
+    'Nuk keni qasje në këtë përmbajtje.',
+    'You do not have access to this content.',
+  ],
+  rate_limit: [
+    'Премногу обиди. Обидете се подоцна.',
+    'Shumë përpjekje. Provoni më vonë.',
+    'Too many attempts. Try again later.',
+  ],
+  request_failed: [
+    'Барањето не успеа. Обидете се повторно.',
+    'Kërkesa dështoi. Provoni përsëri.',
+    'The request failed. Try again.',
+  ],
   unauthorized: ['Најавете се повторно.', 'Hyni përsëri.', 'Please log in again.'],
   not_found: ['Содржината не е пронајдена.', 'Përmbajtja nuk u gjet.', 'Content not found.'],
   invalid_ai: [
@@ -130,7 +158,8 @@ export default function App() {
       setBusy(false);
     }
   };
-  const notify = () => setToast(t('Промените се зачувани.', 'Ndryshimet u ruajtën.', 'Changes saved.'));
+  const notify = () =>
+    setToast(t('Промените се зачувани.', 'Ndryshimet u ruajtën.', 'Changes saved.'));
   const logout = () =>
     run(async () => {
       await api('/auth/logout', {});
@@ -151,21 +180,39 @@ export default function App() {
   const nameParts = user?.name.trim().split(/\s+/) || [];
   const firstName = nameParts[0] || '';
   const lastName = nameParts.slice(1).join(' ');
-  const initials = nameParts.map((part) => part[0]).slice(0, 2).join('');
-  const title = (c: Course) => (lang === 'mk' ? c.title : lang === 'sq' ? c.title_sq : c.title_en || c.title);
+  const initials = nameParts
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join('');
+  const title = (c: Course) =>
+    lang === 'mk' ? c.title : lang === 'sq' ? c.title_sq : c.title_en || c.title;
   const nav: [string, typeof BookOpen, string][] = [
     ['dashboard', LayoutDashboard, t('Преглед', 'Përmbledhje', 'Dashboard')],
     ['courses', BookOpen, t('Мои курсеви', 'Kurset e mia', 'My Courses')],
     [
       'assistant',
       Sparkles,
-      teacher ? t('AI наставник', 'Asistenti AI', 'AI Tutor') : t('Мој пат на учење', 'Rruga ime e të nxënit', 'My Learning Path'),
+      teacher
+        ? t('AI наставник', 'Asistenti AI', 'AI Tutor')
+        : t('Мој пат на учење', 'Rruga ime e të nxënit', 'My Learning Path'),
     ],
     ['materials', FileText, t('Библиотека', 'Biblioteka', 'Library')],
-    ['progress', ChartNoAxesCombined, t('Напредок и аналитика', 'Progresi dhe analiza', 'Progress & Analytics')],
+    [
+      'progress',
+      ChartNoAxesCombined,
+      t('Напредок и аналитика', 'Progresi dhe analiza', 'Progress & Analytics'),
+    ],
     ['chat', MessageCircle, t('Разговарај со AI', 'Bisedo me AI', 'Chat with AI')],
+    ['network', Users, t('Мрежа и поврзување', 'Rrjeti dhe lidhjet', 'Networking')],
+
     ...(teacher
-      ? [['users', Users, t('Ученици', 'Nxënësit', 'Students')] as [string, typeof BookOpen, string]]
+      ? [
+          ['users', Users, t('Ученици', 'Nxënësit', 'Students')] as [
+            string,
+            typeof BookOpen,
+            string,
+          ],
+        ]
       : []),
   ];
   const languageControl = (
@@ -204,7 +251,12 @@ export default function App() {
   if (loading)
     return (
       <div className="loading-screen">
-        <Logo onClick={() => { setSelectedCourse(null); go('dashboard'); }} />
+        <Logo
+          onClick={() => {
+            setSelectedCourse(null);
+            go('dashboard');
+          }}
+        />
         <LoaderCircle className="spin" />
       </div>
     );
@@ -440,7 +492,8 @@ export default function App() {
               <div className="course-meta">
                 <span>
                   <FileText size={14} />
-                  {languageMaterials.filter((m) => m.course_id === c.id).length} {t('материјали', 'materiale', 'materials')}
+                  {languageMaterials.filter((m) => m.course_id === c.id).length}{' '}
+                  {t('материјали', 'materiale', 'materials')}
                 </span>
                 <span>
                   <Users size={14} />
@@ -482,8 +535,20 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className={'sidebar ' + (mobile ? 'open' : '')} inert={compact && !mobile}>
-        <Logo onClick={() => { setSelectedCourse(null); go('dashboard'); }} />
-        <button type="button" className="workspace-badge" onClick={() => { setSelectedCourse(null); go('courses'); }}>
+        <Logo
+          onClick={() => {
+            setSelectedCourse(null);
+            go('dashboard');
+          }}
+        />
+        <button
+          type="button"
+          className="workspace-badge"
+          onClick={() => {
+            setSelectedCourse(null);
+            go('courses');
+          }}
+        >
           <span className="workspace-icon">
             <GraduationCap size={20} />
           </span>
@@ -510,7 +575,7 @@ export default function App() {
             >
               <Icon size={19} />
               {label}
-              {id === 'assistant' && <span className="new-badge">AI</span>}
+              {(id === 'assistant' || id === 'network') && <span className="new-badge">AI</span>}
             </button>
           ))}
         </nav>
@@ -549,16 +614,6 @@ export default function App() {
             >
               <Menu size={21} />
             </button>
-            <span className="breadcrumb">
-              <button className="plain" onClick={() => { setSelectedCourse(null); go('courses'); }}>{t('Мој простор', 'Hapësira ime', 'My Space')}</button>
-              <ChevronRight size={14} />
-              <b>
-                {nav.find((n) => n[0] === page)?.[2] ||
-                  (page === 'profile'
-                    ? t('Профил', 'Profili', 'Profile')
-                    : t('Поставки', 'Cilësimet', 'Settings'))}
-              </b>
-            </span>
           </div>
           <div className="row">
             {languageControl}
@@ -770,6 +825,32 @@ export default function App() {
                   />
                 </section>
                 <aside className="right-rail">
+                  {!teacher && data.readiness && (
+                    <div className="panel readiness-card">
+                      <span className="eyebrow">
+                        <Target size={14} />
+                        {t('ИСПИТНА ПОДГОТВЕНОСТ', 'GATISHMËRIA PËR PROVIM')}
+                      </span>
+                      <ReadinessGauge
+                        percentage={data.readiness.overallReadiness}
+                        grade={data.readiness.predictedGrade}
+                        ready={data.readiness.readyForExam}
+                        assessed={data.readiness.assessedCourses > 0}
+                        size={128}
+                        t={t}
+                      />
+                      <div className="row between wrap">
+                        <button className="text-button" onClick={() => go('progress')}>
+                          {t('Детален мерач', 'Matësi detal')}
+                          <ArrowRight size={14} />
+                        </button>
+                        <button className="text-button" onClick={() => go('network')}>
+                          {t('Најди помош', 'Gjej ndihmë')}
+                          <ArrowRight size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <div className="panel insight">
                     <span className="eyebrow">
                       <Sparkles size={14} />
@@ -908,8 +989,36 @@ export default function App() {
                 <Library data={data} lang={lang} t={t} open={setSelectedMaterial} />
               </>
             ))}
-          {page === 'progress' && <Progress data={data} lang={lang} t={t} teacher={teacher} />}
-          {page === 'chat' && <Chat lang={lang} teacher={teacher} t={t} run={run} busy={busy} />}
+          {page === 'progress' && (
+            <Progress
+              data={data}
+              lang={lang}
+              t={t}
+              teacher={teacher}
+              onOpenNetwork={() => go('network')}
+            />
+          )}
+          {page === 'chat' && (
+            <Chat
+              lang={lang}
+              teacher={teacher}
+              courses={myCourses}
+              t={t}
+              run={run}
+              busy={busy}
+              onProfileChanged={refresh}
+            />
+          )}
+          {page === 'network' && (
+            <Networking
+              user={user}
+              lang={lang}
+              t={t}
+              run={run}
+              busy={busy}
+              onProfileSaved={refresh}
+            />
+          )}
           {page === 'users' && teacher && (
             <>
               <PageTitle
@@ -940,7 +1049,9 @@ export default function App() {
                         </td>
                         <td>{u.email}</td>
                         <td>
-                          {u.role === 'teacher' ? t('Наставник', 'Mësues', 'Teacher') : t('Ученик', 'Nxënës', 'Student')}
+                          {u.role === 'teacher'
+                            ? t('Наставник', 'Mësues', 'Teacher')
+                            : t('Ученик', 'Nxënës', 'Student')}
                         </td>
                         <td>
                           {u.role === 'student' ? (
@@ -1008,12 +1119,27 @@ export default function App() {
               >
                 <div className="profile-photo-row">
                   <span className="avatar profile-photo">
-                    {profileAvatar ? <img src={profileAvatar} alt={t('Фотографија на профилот', 'Fotografia e profilit', 'Profile picture')} /> : initials}
+                    {profileAvatar ? (
+                      <img
+                        src={profileAvatar}
+                        alt={t(
+                          'Фотографија на профилот',
+                          'Fotografia e profilit',
+                          'Profile picture',
+                        )}
+                      />
+                    ) : (
+                      initials
+                    )}
                   </span>
                   <div>
                     <label className="button secondary upload-photo">
                       <Camera size={16} />
-                      {t('Додај или смени фотографија', 'Shto ose ndrysho fotografinë', 'Add or change picture')}
+                      {t(
+                        'Додај или смени фотографија',
+                        'Shto ose ndrysho fotografinë',
+                        'Add or change picture',
+                      )}
                       <input
                         type="file"
                         accept="image/png,image/jpeg,image/webp"
@@ -1032,26 +1158,65 @@ export default function App() {
                       />
                     </label>
                     {profileAvatar && (
-                      <button type="button" className="text-button remove-photo" onClick={() => setProfileAvatar('')}>
+                      <button
+                        type="button"
+                        className="text-button remove-photo"
+                        onClick={() => setProfileAvatar('')}
+                      >
                         {t('Отстрани фотографија', 'Hiq fotografinë', 'Remove picture')}
                       </button>
                     )}
-                    <small className="muted">{t('PNG, JPG или WEBP · до 1,5 MB', 'PNG, JPG ose WEBP · deri në 1,5 MB', 'PNG, JPG, or WEBP · up to 1.5 MB')}</small>
+                    <small className="muted">
+                      {t(
+                        'PNG, JPG или WEBP · до 1,5 MB',
+                        'PNG, JPG ose WEBP · deri në 1,5 MB',
+                        'PNG, JPG, or WEBP · up to 1.5 MB',
+                      )}
+                    </small>
                   </div>
                 </div>
                 <div className="form-grid">
                   <Field label={t('Име', 'Emri', 'First name')}>
-                    <input name="first_name" defaultValue={firstName} required maxLength={60} autoComplete="given-name" />
+                    <input
+                      name="first_name"
+                      defaultValue={firstName}
+                      required
+                      maxLength={60}
+                      autoComplete="given-name"
+                    />
                   </Field>
                   <Field label={t('Презиме', 'Mbiemri', 'Last name')}>
-                    <input name="last_name" defaultValue={lastName} maxLength={60} autoComplete="family-name" />
+                    <input
+                      name="last_name"
+                      defaultValue={lastName}
+                      maxLength={60}
+                      autoComplete="family-name"
+                    />
                   </Field>
                   <Field label={t('Е-пошта', 'Email', 'Email address')}>
-                    <input name="email" type="email" defaultValue={user.email} required maxLength={254} autoComplete="email" />
+                    <input
+                      name="email"
+                      type="email"
+                      defaultValue={user.email}
+                      required
+                      maxLength={254}
+                      autoComplete="email"
+                    />
                   </Field>
                   {!teacher && (
-                    <Field label={t('Број на ученик / студент', 'Numri i nxënësit / studentit', 'Student ID number')}>
-                      <input name="student_id" defaultValue={user.student_id || ''} maxLength={40} autoComplete="off" />
+                    <Field
+                      label={t(
+                        'Број на ученик / студент',
+                        'Numri i nxënësit / studentit',
+                        'Student ID number',
+                      )}
+                    >
+                      <input
+                        name="student_id"
+                        defaultValue={user.student_id || ''}
+                        maxLength={40}
+                        autoComplete="off"
+                      />
                     </Field>
                   )}
                 </div>
@@ -1066,7 +1231,11 @@ export default function App() {
             <>
               <PageTitle
                 title={t('Поставки', 'Cilësimet', 'Settings')}
-                sub={t('Избери го јазикот и изгледот на платформата.', 'Zgjidh gjuhën dhe pamjen e platformës.', 'Choose the platform language and appearance.')}
+                sub={t(
+                  'Избери го јазикот и изгледот на платформата.',
+                  'Zgjidh gjuhën dhe pamjen e platformës.',
+                  'Choose the platform language and appearance.',
+                )}
               />
               <section className="panel settings-form">
                 <Field label={t('Јазик на платформата', 'Gjuha e platformës', 'Platform language')}>
@@ -1079,7 +1248,11 @@ export default function App() {
                 <div className="divider" />
                 <p className="muted">
                   {data.aiConfigured
-                    ? t('AI: конфигуриран серверски API.', 'AI: API i konfiguruar në server.', 'AI: server API configured.')
+                    ? t(
+                        'AI: конфигуриран серверски API.',
+                        'AI: API i konfiguruar në server.',
+                        'AI: server API configured.',
+                      )
                     : t(
                         'AI: демо режим. Конфигурирајте ги API променливите на серверот за Qwen.',
                         'AI: modaliteti demo. Konfiguroni variablat API në server për Qwen.',
@@ -1101,6 +1274,7 @@ export default function App() {
           </footer>
         </main>
       </div>
+      <FloatingMessages user={user} lang={lang} t={t} onOpenNetworking={() => go('network')} />
       {toast && (
         <div className="toast" role="status">
           <Check size={18} />

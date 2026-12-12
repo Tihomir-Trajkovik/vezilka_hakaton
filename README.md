@@ -1,5 +1,11 @@
 # EduAI
 
+## Integrated language and mentor update
+
+`main` combines `jazik-update` and `vezilka-mentor`: Macedonian, Albanian, and English language selection and profile controls; estimated grades and exam-readiness indicators; course-grounded tutor conversations; four-way peer/teacher networking; saved chats and floating direct messages. Top breadcrumbs have been removed while retaining the sidebar and mobile navigation.
+
+The merged regression suite checks all three content languages, server-side grading, teacher/student networking, networking opt-out, conversation isolation, and unread messages. Readiness grades are estimates based on quiz history, not certified exam predictions. Live AI still requires server credentials.
+
 A bilingual educational application for Macedonian and Albanian classrooms. React + TypeScript frontend, Express API, persistent SQLite database, and a server-side Qwen integration through an OpenAI-compatible endpoint.
 
 ## Run locally
