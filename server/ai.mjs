@@ -221,8 +221,18 @@ export function retrieveCourseContext(query, materials, courses, topK = 3) {
     const course = courseMap.get(m.course_id);
     const content = typeof m.content === 'string' ? JSON.parse(m.content) : m.content;
     const cfg = typeof m.config === 'string' ? JSON.parse(m.config) : m.config;
-    const excerptSrc = `${content.notes || ''}\n${content.lesson || ''}`.trim();
-    const docText = `${course?.title || ''} ${course?.title_sq || ''} ${m.title} ${cfg?.curriculum || ''} ${excerptSrc}`;
+    const quizPrompts = Array.isArray(content.quiz)
+      ? content.quiz
+          .map((q) => ({
+            prompt: String(q?.prompt || '').trim(),
+            difficulty: String(q?.difficulty || 'intermediate'),
+          }))
+          .filter((q) => q.prompt)
+      : [];
+    const quizText = quizPrompts.map((q) => q.prompt).join(' ');
+    const curriculumText = String(cfg?.curriculum || '').trim();
+    const excerptSrc = `${curriculumText ? curriculumText + '\n' : ''}${content.notes || ''}\n${content.lesson || ''}`.trim();
+    const docText = `${course?.title || ''} ${course?.title_sq || ''} ${course?.title_en || ''} ${m.title} ${curriculumText} ${quizText} ${excerptSrc}`;
     const sem = cosineSimilarity(qVec, localEmbedding(docText, 512));
     const kw = keywordOverlap(query, docText);
     const score = 0.6 * Math.max(0, sem) + 0.4 * kw;
@@ -232,8 +242,10 @@ export function retrieveCourseContext(query, materials, courses, topK = 3) {
       courseId: m.course_id,
       courseTitle: course?.title || '',
       courseTitleSq: course?.title_sq || '',
+      courseTitleEn: course?.title_en || course?.title || '',
       title: m.title,
-      curriculum: cfg?.curriculum || '',
+      curriculum: curriculumText.slice(0, 1400),
+      quizPrompts: quizPrompts.slice(0, 8),
       lesson: String(content.lesson || '').slice(0, 900),
       notes: String(content.notes || '').slice(0, 900),
       excerpt:
@@ -452,11 +464,20 @@ function detectHeuristicSignals(text, lang, currentSummary = '') {
 
 export async function chat(messages, lang, role, context = {}) {
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.content || '';
-  const { materials = [], courses = [], mode = 'socratic', userProfile = null } = context;
+  const {
+    materials = [],
+    courses = [],
+    mode = 'socratic',
+    userProfile = null,
+    studentReadiness = null,
+  } = context;
   const retrieved = materials.length ? retrieveCourseContext(lastUser, materials, courses, 3) : [];
   const topScore = retrieved[0]?.score || 0;
   const currentSummary = userProfile?.profile_summary || userProfile?.bio || '';
   const heuristic = detectHeuristicSignals(lastUser, lang, currentSummary);
+
+  const pickCourseTitle = (r) =>
+    lang === 'sq' ? r.courseTitleSq || r.courseTitle : lang === 'en' ? r.courseTitleEn || r.courseTitle : r.courseTitle;
 
   const buildCitations = (ids) => {
     const chosen = ids?.length
@@ -465,7 +486,7 @@ export async function chat(messages, lang, role, context = {}) {
     return chosen.map((r) => ({
       materialId: r.materialId,
       courseId: r.courseId,
-      courseTitle: lang === 'sq' ? r.courseTitleSq || r.courseTitle : r.courseTitle,
+      courseTitle: pickCourseTitle(r),
       title: r.title,
       excerpt: r.excerpt,
       similarity: r.similarity,
@@ -491,17 +512,37 @@ export async function chat(messages, lang, role, context = {}) {
   try {
     const language = lang === 'sq' ? 'Albanian' : lang === 'en' ? 'English' : 'Macedonian';
     const sourceBlocks = retrieved
-      .map(
-        (r) =>
-          `[MATERIAL_ID=${r.materialId} | COURSE="${lang === 'sq' ? r.courseTitleSq : r.courseTitle}" | TITLE="${r.title}"]\nNotes: ${r.notes}\nLesson: ${r.lesson}`,
-      )
+      .map((r) => {
+        const parts = [`[MATERIAL_ID=${r.materialId} | COURSE="${pickCourseTitle(r)}" | TITLE="${r.title}"]`];
+        if (r.curriculum) parts.push(`Teacher Uploaded Curriculum / Exam Syllabus:\n${r.curriculum}`);
+        if (r.notes) parts.push(`Study Notes:\n${r.notes}`);
+        if (r.lesson) parts.push(`Lesson Plan:\n${r.lesson}`);
+        if (r.quizPrompts?.length) {
+          parts.push(
+            `Teacher Exam/Quiz Question Focus (align your tutoring to prepare the student for these concepts, NEVER give away verbatim answers):\n` +
+              r.quizPrompts.map((q, idx) => `${idx + 1}. (${q.difficulty}) ${q.prompt}`).join('\n'),
+          );
+        }
+        return parts.join('\n');
+      })
       .join('\n\n');
+
+    const readinessBlock =
+      role === 'student' && studentReadiness?.courses?.length
+        ? `\nSTUDENT LIVE EXAM READINESS (overall ${studentReadiness.overallReadiness}%, predicted grade ${studentReadiness.predictedGrade}/10):\n` +
+          studentReadiness.courses
+            .map(
+              (c) =>
+                `- ${lang === 'sq' ? c.title_sq : lang === 'en' ? c.title_en || c.title : c.title}: ${c.attempts ? `${c.score}% (grade ${c.predictedGrade}/10, ${c.mistakes} recent mistakes, status: ${c.status})` : 'not yet quizzed'}`,
+            )
+            .join('\n')
+        : '';
 
     const guideInstruction =
       role === 'student'
         ? mode === 'direct'
-          ? 'Give a clear, curriculum-anchored explanation with inline [Title] citations.'
-          : 'Act as a Socratic learning guide: explain the intuition grounded in the teacher materials with inline [Title] citations, give step-by-step hints, and end with a guiding question instead of dumping full answers.'
+          ? 'Give a clear, exam-aligned explanation anchored in the teacher materials with inline [Title] citations.'
+          : 'Act as a Socratic learning guide: explain the intuition grounded in the teacher materials and uploaded exam syllabus with inline [Title] citations, adapt to the student exam readiness gaps, give step-by-step hints, and end with a guiding question instead of dumping verbatim quiz answers.'
         : 'Suggest concrete classroom methods, activities, and adaptations grounded in the teacher materials.';
 
     const systemPrompt = `You are EduAI, a trustworthy curriculum-grounded AI tutor and academic mentor.
@@ -510,11 +551,11 @@ User role: ${role}.
 CURRENT LIVING PROFILE SUMMARY: "${currentSummary || '(none yet)'}"
 Known interests: ${JSON.stringify(userProfile?.interests || [])}
 Beyond-curriculum curiosity: ${JSON.stringify(userProfile?.beyond_curriculum || [])}
-Current help needs: ${JSON.stringify(userProfile?.help_needs || [])}
+Current help needs: ${JSON.stringify(userProfile?.help_needs || [])}${readinessBlock}
 ${guideInstruction}
 
 TRUSTWORTHINESS & LIVING PROFILE SUMMARY RULES:
-1. Ground answers strictly in the TEACHER CURRICULUM MATERIALS below whenever relevant and cite material titles like [Title].
+1. Ground answers strictly in the TEACHER CURRICULUM MATERIALS (including uploaded syllabus and exam question focus) below whenever relevant and cite material titles like [Title]. Never spoil verbatim quiz answers.
 2. If the student asks about an advanced topic beyond the supplied curriculum materials, clearly note that it goes beyond the current curriculum, give a concise inspiring overview, set groundingStatus="beyond_curriculum", and list the topic in beyondCurriculumTopics so we can match them with a mentoring teacher.
 3. Extract any personal/academic interests into detectedInterests, and any topics the student struggles with into detectedHelpNeeds.
 4. LIVING SUMMARY: If this conversation reveals anything meaningful about the student's interests, strengths, learning style, struggles, or advanced goals, write a refreshed, concise 2-3 sentence "updatedProfileSummary" in ${language} that merges the existing summary with the new insight (max 420 chars, no sensitive PII). Otherwise set "updatedProfileSummary": null.

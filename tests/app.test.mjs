@@ -594,3 +594,83 @@ test('document extraction parses uploaded PDF and TXT files and generator accept
   assert.equal(gen.status, 201);
   assert.equal(gen.body.lang, 'en');
 });
+
+test('AI tutor adapts to teacher uploaded curriculum, quiz prompts, and student readiness without leaking answers', async (t) => {
+  // Teacher creates and shares a package with a custom exam syllabus
+  const created = await request('teacher', '/generate', {
+    course_id: '1',
+    lang: 'en',
+    topic: 'Eigenvalues Exam Prep',
+    level: 'university',
+    grade: '2',
+    duration: '45',
+    curriculum: 'Exam Focus: Characteristic polynomial det(A - lambda*I) = 0 and spectral theorem.',
+  });
+  assert.equal(created.status, 201);
+  const shared = await request(
+    'teacher',
+    `/materials/${created.body.id}`,
+    { title: created.body.title, content: created.body.content, shared: 1 },
+    'PATCH',
+  );
+  assert.equal(shared.status, 200);
+
+  process.env.LITELLM_BASE_URL = 'https://provider.example/v1';
+  process.env.LITELLM_API_KEY = 'test-secret';
+  process.env.QWEN_MODEL = 'qwen-test';
+  const realFetch = globalThis.fetch;
+  let capturedPrompt = '';
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (!String(url).startsWith('https://provider.example')) {
+      return realFetch(url, options);
+    }
+    if (String(url).endsWith('/chat/completions')) {
+      const body = JSON.parse(options.body);
+      capturedPrompt = body.messages[0].content;
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  content: 'Let us review det(A - lambda*I) = 0 step by step.',
+                  groundingStatus: 'grounded',
+                  citedMaterialIds: [created.body.id],
+                  detectedInterests: [],
+                  detectedHelpNeeds: [],
+                  beyondCurriculumTopics: [],
+                  updatedProfileSummary: null,
+                }),
+              },
+            },
+          ],
+        }),
+      };
+    }
+    return { ok: true, json: async () => ({ data: [{ embedding: new Array(512).fill(0.1) }] }) };
+  });
+
+  try {
+    const reply = await request('student', '/chat', {
+      lang: 'en',
+      course_id: 1,
+      mode: 'socratic',
+      messages: [
+        { role: 'user', content: 'Help me prepare for the characteristic polynomial and spectral theorem exam!' },
+      ],
+    });
+    assert.equal(reply.status, 200);
+    assert.equal(reply.body.groundingStatus, 'grounded');
+    assert.match(capturedPrompt, /Characteristic polynomial det\(A - lambda\*I\) = 0/);
+    assert.match(capturedPrompt, /Teacher Exam\/Quiz Question Focus/);
+    assert.match(capturedPrompt, /STUDENT LIVE EXAM READINESS/);
+    // English course title should appear in citations
+    assert.equal(reply.body.citations[0].courseTitle, 'Mathematics: The World of Numbers');
+  } finally {
+    t.mock.restoreAll();
+    process.env.LITELLM_BASE_URL = '';
+    process.env.LITELLM_API_KEY = '';
+    delete process.env.QWEN_MODEL;
+  }
+});

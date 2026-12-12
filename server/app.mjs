@@ -671,6 +671,7 @@ export function createApp({ db = createDb() } = {}) {
         courses,
         mode,
         userProfile: publicUser(req.user),
+        studentReadiness: isTeacher ? null : getStudentReadiness(db, req.user.id),
       },
     );
 
