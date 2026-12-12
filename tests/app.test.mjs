@@ -561,3 +561,36 @@ test('teacher networking and opt-out preserve private access boundaries', async 
   const state = (await request('teacher', '/state')).body;
   assert.ok(state.attempts.some((a) => a.score === 100));
 });
+
+test('document extraction parses uploaded PDF and TXT files and generator accepts language selection', async () => {
+  const samplePdf =
+    '%PDF-1.4\n1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>endobj\n4 0 obj<< /Length 49 >>stream\nBT /F1 18 Tf 10 80 Td (EduAI Curriculum PDF) Tj ET\nendstream\nendobj\n5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000340 00000 n \ntrailer<< /Size 6 /Root 1 0 R >>\nstartxref\n410\n%%EOF';
+
+  const pdfRes = await request('teacher', '/extract-document', {
+    filename: 'syllabus.pdf',
+    dataBase64: 'data:application/pdf;base64,' + Buffer.from(samplePdf, 'binary').toString('base64'),
+  });
+  assert.equal(pdfRes.status, 200);
+  assert.match(pdfRes.body.text, /EduAI Curriculum PDF/);
+  assert.equal(pdfRes.body.method, 'pdf');
+
+  const badExt = await request('teacher', '/extract-document', {
+    filename: 'image.png',
+    dataBase64: Buffer.from('fake').toString('base64'),
+  });
+  assert.equal(badExt.status, 400);
+  assert.equal(badExt.body.error, 'unsupported_file');
+
+  // Teacher generates teaching package in English using extracted PDF curriculum
+  const gen = await request('teacher', '/generate', {
+    course_id: '1',
+    lang: 'en',
+    topic: 'Quadratic Equations',
+    level: 'secondary',
+    grade: '1',
+    duration: '45',
+    curriculum: pdfRes.body.text,
+  });
+  assert.equal(gen.status, 201);
+  assert.equal(gen.body.lang, 'en');
+});

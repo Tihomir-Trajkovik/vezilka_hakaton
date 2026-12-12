@@ -3690,3 +3690,76 @@ tr:last-child td {
     max-width: 348px;
   }
 }
+
+/* -------------------- Rich Markdown Rendering inside <Formatted> -------------------- */
+.formatted strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+.formatted em {
+  font-style: italic;
+}
+.formatted .md-list {
+  margin: 6px 0 12px;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  line-height: 1.65;
+}
+.formatted .md-inline-code,
+.formatted .md-math {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+  background: var(--soft);
+  color: var(--green);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+.formatted .md-code-wrap {
+  margin: 10px 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  overflow: hidden;
+}
+.formatted .md-code-lang {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.formatted .md-code-block {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.formatted .md-quote {
+  margin: 8px 0 12px;
+  padding: 8px 13px;
+  border-left: 3px solid var(--green);
+  background: var(--bg);
+  border-radius: 0 8px 8px 0;
+  color: var(--muted);
+}
+.formatted .md-quote p {
+  margin: 0;
+}
+.formatted .md-hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 14px 0;
+}
+.formatted .md-link {
+  color: var(--green);
+  text-decoration: underline;
+  font-weight: 600;
+}

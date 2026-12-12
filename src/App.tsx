@@ -87,6 +87,21 @@ const errors: Record<string, [string, string, string]> = {
     'Përgjigjja nuk është e vlefshme. Provoni përsëri.',
     'The response is invalid. Please try again.',
   ],
+  unsupported_file: [
+    'Поддржани се само .pdf, .txt и .md датотеки.',
+    'Mbështeten vetëm skedarë .pdf, .txt dhe .md.',
+    'Only .pdf, .txt, and .md files are supported.',
+  ],
+  file_too_large: [
+    'Датотеката е преголема (максимум 4 MB).',
+    'Skedari është shumë i madh (maksimumi 4 MB).',
+    'The file is too large (maximum 4 MB).',
+  ],
+  empty_document: [
+    'Не можевме да извлечеме текст од датотеката.',
+    'Nuk mundëm të nxjerrim tekst nga skedari.',
+    'Could not extract text from the uploaded document.',
+  ],
 };
 export default function App() {
   const [lang, setLang] = useState<Lang>((localStorage.getItem('eduai-lang') as Lang) || 'mk');

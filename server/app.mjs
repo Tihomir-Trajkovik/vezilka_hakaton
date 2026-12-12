@@ -1,6 +1,7 @@
 import express from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
+import { extractText } from 'unpdf';
 import {
   createDb,
   publicUser,
@@ -9,7 +10,14 @@ import {
   decodeMaterial,
   topicStats,
 } from './db.mjs';
-import { generate, chat, configured, validateContent, draftNetworkIntro } from './ai.mjs';
+import {
+  generate,
+  chat,
+  configured,
+  validateContent,
+  draftNetworkIntro,
+  ocrDocumentBase64,
+} from './ai.mjs';
 import { demoPackage } from './demo.mjs';
 import {
   computeMatches,
@@ -38,7 +46,12 @@ export function createApp({ db = createDb() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.locals.db = db;
-  app.use(express.json({ limit: '3mb' }));
+  app.use((req, res, next) => {
+    if (req.path === '/api/extract-document') {
+      return express.json({ limit: '8mb' })(req, res, next);
+    }
+    return express.json({ limit: '3mb' })(req, res, next);
+  });
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
@@ -308,7 +321,12 @@ export function createApp({ db = createDb() } = {}) {
     res.json({ ok: true });
   });
   function configFor(body, course) {
-    const config = { ...body, subject: course.subject, course_id: String(course.id) };
+    const config = {
+      ...body,
+      difficulty: body.difficulty || 'intermediate',
+      subject: course.subject,
+      course_id: String(course.id),
+    };
     if (
       !text(config.topic, 3, 160) ||
       !['mk', 'sq', 'en'].includes(config.lang) ||
@@ -326,6 +344,60 @@ export function createApp({ db = createDb() } = {}) {
       fail(400, 'validation');
     return config;
   }
+
+  app.post('/api/extract-document', async (req, res) => {
+    limit(req, 'upload', 30, 60000);
+    const { filename, dataBase64 } = req.body || {};
+    if (!text(filename, 1, 200) || typeof dataBase64 !== 'string' || !dataBase64.trim()) {
+      fail(400, 'validation');
+    }
+    const lower = filename.trim().toLowerCase();
+    const isPdf = lower.endsWith('.pdf');
+    const isText = lower.endsWith('.txt') || lower.endsWith('.md');
+    if (!isPdf && !isText) fail(400, 'unsupported_file');
+
+    const cleanB64 = dataBase64.includes(',') ? dataBase64.split(',').pop() : dataBase64;
+    const buffer = Buffer.from(cleanB64, 'base64');
+    if (!buffer.length || buffer.length > 4 * 1024 * 1024) fail(400, 'file_too_large');
+
+    if (isText) {
+      const fullText = buffer.toString('utf8').trim();
+      if (!fullText) fail(400, 'empty_document');
+      return res.json({
+        text: fullText.slice(0, 16000),
+        pages: 1,
+        method: 'text',
+        truncated: fullText.length > 16000,
+      });
+    }
+
+    let extracted = '';
+    let pages = 1;
+    let method = 'pdf';
+    try {
+      const parsed = await extractText(new Uint8Array(buffer), { mergePages: true });
+      extracted = String(parsed?.text || '').trim();
+      pages = Number(parsed?.totalPages) || 1;
+    } catch {
+      extracted = '';
+    }
+
+    if (extracted.length < 20 && configured()) {
+      const ocrText = await ocrDocumentBase64(cleanB64, 'application/pdf');
+      if (ocrText) {
+        extracted = ocrText;
+        method = 'paddleocr-v8';
+      }
+    }
+
+    if (!extracted) fail(400, 'empty_document');
+    res.json({
+      text: extracted.slice(0, 16000),
+      pages,
+      method,
+      truncated: extracted.length > 16000,
+    });
+  });
   function insertMaterial(owner, course, result, config, shared = 0, target = null) {
     const id = db
       .prepare(

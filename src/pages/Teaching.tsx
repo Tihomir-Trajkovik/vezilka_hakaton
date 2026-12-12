@@ -44,7 +44,25 @@ export function Generator({
   notify: () => void;
 }) {
   const [result, setResult] = useState<Material | null>(null),
-    [curriculum, setCurriculum] = useState('');
+    [curriculum, setCurriculum] = useState(''),
+    [materialLang, setMaterialLang] = useState<Lang>(lang),
+    [attachedFile, setAttachedFile] = useState<{
+      name: string;
+      pages: number;
+      method: string;
+      chars: number;
+    } | null>(null);
+  useEffect(() => {
+    setMaterialLang(lang);
+  }, [lang]);
+
+  const fileToBase64 = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('request_failed'));
+      reader.readAsDataURL(file);
+    });
   return (
     <>
       <PageTitle
@@ -84,7 +102,11 @@ export function Generator({
               e.preventDefault();
               const config = Object.fromEntries(new FormData(e.currentTarget));
               run(async () => {
-                const m = await api<Material>('/generate', { ...config, curriculum });
+                const m = await api<Material>('/generate', {
+                  ...config,
+                  lang: materialLang,
+                  curriculum,
+                });
                 setResult(m);
                 await refresh();
               });
@@ -120,7 +142,11 @@ export function Generator({
                 </select>
               </Field>
               <Field label={t('Јазик на материјалот', 'Gjuha e materialit', 'Material language')}>
-                <select name="lang" value={lang} disabled>
+                <select
+                  name="lang"
+                  value={materialLang}
+                  onChange={(e) => setMaterialLang(e.target.value as Lang)}
+                >
                   <option value="mk">Македонски</option>
                   <option value="sq">Shqip</option>
                   <option value="en">English</option>
@@ -208,23 +234,72 @@ export function Generator({
             <label className="upload">
               <Upload size={18} />
               {t(
-                'Прикачи .txt или .md (до 100 KB)',
-                'Ngarko .txt ose .md (deri 100 KB)',
-                'Attach .txt or .md (up to 100 KB)',
+                'Прикачи .pdf, .txt или .md (до 4 MB)',
+                'Ngarko .pdf, .txt ose .md (deri 4 MB)',
+                'Attach .pdf, .txt, or .md (up to 4 MB)',
               )}
               <input
                 type="file"
-                accept=".txt,.md,text/plain,text/markdown"
+                accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (f)
-                    run(async () => {
-                      if (f.size > 100000) throw Error('validation');
-                      setCurriculum((await f.text()).slice(0, 16000));
-                    });
+                  e.currentTarget.value = '';
+                  if (!f) return;
+                  run(async () => {
+                    const lower = f.name.toLowerCase();
+                    if (f.size > 4 * 1024 * 1024) throw Error('file_too_large');
+                    if (lower.endsWith('.pdf')) {
+                      const dataBase64 = await fileToBase64(f);
+                      const extracted = await api<{
+                        text: string;
+                        pages: number;
+                        method: string;
+                      }>('/extract-document', { filename: f.name, dataBase64 });
+                      setCurriculum(extracted.text.slice(0, 16000));
+                      setAttachedFile({
+                        name: f.name,
+                        pages: extracted.pages,
+                        method: extracted.method,
+                        chars: extracted.text.length,
+                      });
+                    } else if (lower.endsWith('.txt') || lower.endsWith('.md')) {
+                      const content = (await f.text()).trim();
+                      if (!content) throw Error('empty_document');
+                      setCurriculum(content.slice(0, 16000));
+                      setAttachedFile({
+                        name: f.name,
+                        pages: 1,
+                        method: 'text',
+                        chars: Math.min(content.length, 16000),
+                      });
+                    } else {
+                      throw Error('unsupported_file');
+                    }
+                  });
                 }}
               />
             </label>
+            {attachedFile && (
+              <div className="row between wrap">
+                <span className="badge green">
+                  <FileText size={13} />
+                  {attachedFile.name} ·{' '}
+                  {attachedFile.method === 'text'
+                    ? `${attachedFile.chars} ${t('знаци', 'karaktere', 'chars')}`
+                    : `${attachedFile.pages} ${t('стр.', 'faqe', 'pg.')} · ${attachedFile.chars} ${t('знаци', 'karaktere', 'chars')}`}
+                </span>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    setAttachedFile(null);
+                    setCurriculum('');
+                  }}
+                >
+                  {t('Отстрани датотека', 'Hiq skedarin', 'Remove file')}
+                </button>
+              </div>
+            )}
             <Field
               label={t(
                 'Дополнителни насоки (опционално)',

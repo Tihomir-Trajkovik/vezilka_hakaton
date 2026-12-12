@@ -197,24 +197,204 @@ export function MaterialList({
   );
 }
 
+function renderInline(line: string, keyPrefix = ''): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  // Matches: `code`, ***bold italic***, **bold**, __bold__, *italic*, ~~strike~~, [link](https://...), \(math\)
+  const pattern =
+    /(`[^`\n]+`|\*\*\*[^*\n]+?\*\*\*|\*\*[^*\n]+?\*\*|__[^_\n]+?__|\*(?!\s)[^*\n]+?(?<!\s)\*|~~[^~\n]+?~~|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\\\((.+?)\\\))/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+
+  while ((match = pattern.exec(line)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(line.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    const key = `${keyPrefix}-${idx++}`;
+    if (token.startsWith('`')) {
+      nodes.push(
+        <code className="md-inline-code" key={key}>
+          {token.slice(1, -1)}
+        </code>,
+      );
+    } else if (token.startsWith('***')) {
+      nodes.push(
+        <strong key={key}>
+          <em>{renderInline(token.slice(3, -3), key)}</em>
+        </strong>,
+      );
+    } else if (token.startsWith('**') || token.startsWith('__')) {
+      nodes.push(<strong key={key}>{renderInline(token.slice(2, -2), key)}</strong>);
+    } else if (token.startsWith('*')) {
+      nodes.push(<em key={key}>{renderInline(token.slice(1, -1), key)}</em>);
+    } else if (token.startsWith('~~')) {
+      nodes.push(<del key={key}>{renderInline(token.slice(2, -2), key)}</del>);
+    } else if (match[2] && match[3]) {
+      nodes.push(
+        <a
+          key={key}
+          href={match[3]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="md-link"
+        >
+          {match[2]}
+        </a>,
+      );
+    } else if (match[4]) {
+      nodes.push(
+        <code className="md-math" key={key}>
+          {match[4].trim()}
+        </code>,
+      );
+    } else {
+      nodes.push(token);
+    }
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < line.length) {
+    nodes.push(line.slice(lastIndex));
+  }
+  return nodes;
+}
+
 export function Formatted({ text }: { text: string }) {
-  return (
-    <div className="formatted">
-      {text
-        .split('\n')
-        .map((line, i) =>
-          line.startsWith('# ') ? (
-            <h2 key={i}>{line.slice(2)}</h2>
-          ) : line.startsWith('## ') ? (
-            <h3 key={i}>{line.slice(3)}</h3>
-          ) : line.startsWith('### ') ? (
-            <h4 key={i}>{line.slice(4)}</h4>
-          ) : line ? (
-            <p key={i}>{line}</p>
-          ) : (
-            <br key={i} />
-          ),
-        )}
-    </div>
-  );
+  const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+  const blocks: ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+
+    // Fenced code block ```lang ... ```
+    if (trimmed.startsWith('```')) {
+      const lang = trimmed.slice(3).trim();
+      const codeLines: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) i++;
+      blocks.push(
+        <div className="md-code-wrap" key={`code-${i}`}>
+          {lang && <span className="md-code-lang">{lang}</span>}
+          <pre className="md-code-block">
+            <code>{codeLines.join('\n')}</code>
+          </pre>
+        </div>,
+      );
+      continue;
+    }
+
+    // Horizontal rule
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push(<hr className="md-hr" key={`hr-${i}`} />);
+      i++;
+      continue;
+    }
+
+    // Headings
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const content = renderInline(headingMatch[2], `h-${i}`);
+      if (level === 1) blocks.push(<h2 key={`h-${i}`}>{content}</h2>);
+      else if (level === 2) blocks.push(<h3 key={`h-${i}`}>{content}</h3>);
+      else blocks.push(<h4 key={`h-${i}`}>{content}</h4>);
+      i++;
+      continue;
+    }
+
+    // Blockquote
+    if (trimmed.startsWith('> ')) {
+      const quoteLines: string[] = [];
+      const start = i;
+      while (i < lines.length && lines[i].trim().startsWith('>')) {
+        quoteLines.push(lines[i].trim().replace(/^>\s?/, ''));
+        i++;
+      }
+      blocks.push(
+        <blockquote className="md-quote" key={`q-${start}`}>
+          {quoteLines.map((ql, qi) => (
+            <p key={qi}>{renderInline(ql, `q-${start}-${qi}`)}</p>
+          ))}
+        </blockquote>,
+      );
+      continue;
+    }
+
+    // Unordered list
+    if (/^[-*•]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      const start = i;
+      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^[-*•]\s+/, ''));
+        i++;
+      }
+      blocks.push(
+        <ul className="md-list" key={`ul-${start}`}>
+          {items.map((item, idx) => (
+            <li key={idx}>{renderInline(item, `ul-${start}-${idx}`)}</li>
+          ))}
+        </ul>,
+      );
+      continue;
+    }
+
+    // Ordered list
+    if (/^\d+[.)]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      const start = i;
+      while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+[.)]\s+/, ''));
+        i++;
+      }
+      blocks.push(
+        <ol className="md-list" key={`ol-${start}`}>
+          {items.map((item, idx) => (
+            <li key={idx}>{renderInline(item, `ol-${start}-${idx}`)}</li>
+          ))}
+        </ol>,
+      );
+      continue;
+    }
+
+    // Regular paragraph (group consecutive plain lines)
+    const paraLines: string[] = [];
+    const start = i;
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !lines[i].trim().startsWith('```') &&
+      !/^(#{1,4})\s+/.test(lines[i].trim()) &&
+      !/^[-*•]\s+/.test(lines[i].trim()) &&
+      !/^\d+[.)]\s+/.test(lines[i].trim()) &&
+      !lines[i].trim().startsWith('> ') &&
+      !/^(-{3,}|\*{3,}|_{3,})$/.test(lines[i].trim())
+    ) {
+      paraLines.push(lines[i]);
+      i++;
+    }
+    blocks.push(
+      <p key={`p-${start}`}>
+        {paraLines.map((pl, pi) => (
+          <span key={pi}>
+            {pi > 0 && <br />}
+            {renderInline(pl, `p-${start}-${pi}`)}
+          </span>
+        ))}
+      </p>,
+    );
+  }
+
+  return <div className="formatted">{blocks}</div>;
 }
