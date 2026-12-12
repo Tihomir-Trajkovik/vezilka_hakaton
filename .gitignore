@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/
+.env
+node-runtime.zip
+node-v*-win-x64/
+*.log
+.npm-cache/
+test-results/
+eduai-source.zip
