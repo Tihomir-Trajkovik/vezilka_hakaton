@@ -1,18 +1,18 @@
 import { ArrowUpRight, BookOpen, ChevronRight, FileText, Leaf } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { type Material } from '../types';
-export type T = (mk: string, sq: string) => string;
+export type T = (mk: string, sq: string, en?: string) => string;
 export type Run = (fn: () => Promise<void>) => Promise<void>;
-export function Logo() {
+export function Logo({ onClick }: { onClick?: () => void }) {
   return (
-    <div className="logo">
+    <button type="button" className="logo" onClick={onClick} aria-label="EduAI">
       <span>
         <BookOpen size={23} />
         <i />
       </span>
       edu<span className="logo-ai">ai</span>
       <b>✳</b>
-    </div>
+    </button>
   );
 }
 
@@ -180,7 +180,7 @@ export function MaterialList({
             <span className="material-name">
               <b>{m.title}</b>
               <small>
-                {m.lang === 'mk' ? 'Македонски' : 'Shqip'} ·{' '}
+                {m.lang === 'mk' ? 'Македонски' : m.lang === 'sq' ? 'Shqip' : 'English'} ·{' '}
                 {m.source === 'demo' ? t('Демо материјал', 'Material demo') : 'Qwen'}
               </small>
             </span>

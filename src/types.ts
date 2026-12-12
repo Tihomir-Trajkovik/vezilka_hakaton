@@ -1,4 +1,4 @@
-export type Lang = 'mk' | 'sq';
+export type Lang = 'mk' | 'sq' | 'en';
 export type Role = 'teacher' | 'student';
 export type User = {
   id: number;
@@ -7,13 +7,17 @@ export type User = {
   role: Role;
   lang: Lang;
   active: number;
+  student_id?: string | null;
+  avatar?: string | null;
 };
 export type Course = {
   id: number;
   title: string;
   title_sq: string;
+  title_en?: string;
   description: string;
   description_sq: string;
+  description_en?: string;
   subject: string;
   level: string;
   color: string;
@@ -58,6 +62,7 @@ export type Topic = {
   course_id: number;
   title: string;
   title_sq: string;
+  title_en?: string;
   score: number;
   attempts: number;
   difficulty: string;

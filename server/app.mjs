@@ -31,7 +31,7 @@ export function createApp({ db = createDb() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.locals.db = db;
-  app.use(express.json({ limit: '256kb' }));
+  app.use(express.json({ limit: '3mb' }));
   app.use((req, res, next) => {
     res.set({
       'X-Content-Type-Options': 'nosniff',
@@ -88,7 +88,7 @@ export function createApp({ db = createDb() } = {}) {
       !/^\S+@\S+\.\S+$/.test(email) ||
       !text(password, 8, 128) ||
       !['teacher', 'student'].includes(role) ||
-      !['mk', 'sq'].includes(lang)
+      !['mk', 'sq', 'en'].includes(lang)
     )
       fail(400, 'validation');
     const address = email.toLowerCase().trim();
@@ -204,6 +204,7 @@ export function createApp({ db = createDb() } = {}) {
         course_id: c.id,
         title: c.title,
         title_sq: c.title_sq,
+        title_en: c.title_en || c.title,
         ...topicStats(attempts.filter((a) => a.course_id === c.id)),
       }));
     const users = isTeacher
@@ -225,26 +226,30 @@ export function createApp({ db = createDb() } = {}) {
   });
   app.post('/api/courses', (req, res) => {
     teacher(req);
-    const { title, title_sq, description, description_sq, subject, level } = req.body;
+    const { title, title_sq, title_en, description, description_sq, description_en, subject, level } = req.body;
     if (
       !text(title, 1, 100) ||
       !text(title_sq, 1, 100) ||
+      !text(title_en, 1, 100) ||
       !text(description, 1, 500) ||
       !text(description_sq, 1, 500) ||
+      !text(description_en, 1, 500) ||
       !['math', 'code', 'bio', 'history'].includes(subject) ||
       !['primary', 'secondary', 'university'].includes(level)
     )
       fail(400, 'validation');
     const id = db
       .prepare(
-        'INSERT INTO courses(owner,title,title_sq,description,description_sq,subject,level,color) VALUES(?,?,?,?,?,?,?,?)',
+        'INSERT INTO courses(owner,title,title_sq,title_en,description,description_sq,description_en,subject,level,color) VALUES(?,?,?,?,?,?,?,?,?,?)',
       )
       .run(
         req.user.id,
         title,
         title_sq,
+        title_en,
         description,
         description_sq,
+        description_en,
         subject,
         level,
         { math: 'green', code: 'peach', bio: 'lavender', history: 'yellow' }[subject],
@@ -255,13 +260,13 @@ export function createApp({ db = createDb() } = {}) {
     const course = courseAccess(req, req.params.id, true);
     const values = { ...course, ...req.body };
     if (
-      !['title', 'title_sq'].every((k) => text(values[k], 1, 100)) ||
-      !['description', 'description_sq'].every((k) => text(values[k], 1, 500))
+      !['title', 'title_sq', 'title_en'].every((k) => text(values[k], 1, 100)) ||
+      !['description', 'description_sq', 'description_en'].every((k) => text(values[k], 1, 500))
     )
       fail(400, 'validation');
     db.prepare(
-      'UPDATE courses SET title=?,title_sq=?,description=?,description_sq=? WHERE id=?',
-    ).run(values.title, values.title_sq, values.description, values.description_sq, course.id);
+      'UPDATE courses SET title=?,title_sq=?,title_en=?,description=?,description_sq=?,description_en=? WHERE id=?',
+    ).run(values.title, values.title_sq, values.title_en, values.description, values.description_sq, values.description_en, course.id);
     res.json({ ok: true });
   });
   app.post('/api/courses/:id/enroll', (req, res) => {
@@ -280,7 +285,7 @@ export function createApp({ db = createDb() } = {}) {
     const config = { ...body, subject: course.subject, course_id: String(course.id) };
     if (
       !text(config.topic, 3, 160) ||
-      !['mk', 'sq'].includes(config.lang) ||
+      !['mk', 'sq', 'en'].includes(config.lang) ||
       !['primary', 'secondary', 'university'].includes(config.level) ||
       !['beginner', 'intermediate', 'advanced'].includes(config.difficulty) ||
       !Number.isInteger(Number(config.grade)) ||
@@ -391,7 +396,7 @@ export function createApp({ db = createDb() } = {}) {
       req.user.id,
       m.id,
       m.course_id,
-      (req.body.kind === 'exercise' ? (m.lang === 'sq' ? 'Ushtrim: ' : 'Вежба: ') : '') + m.title,
+      (req.body.kind === 'exercise' ? (m.lang === 'sq' ? 'Ushtrim: ' : m.lang === 'en' ? 'Exercise: ' : 'Вежба: ') : '') + m.title,
       score,
       duration,
       config.difficulty || 'intermediate',
@@ -411,8 +416,8 @@ export function createApp({ db = createDb() } = {}) {
     const config = {
       subject: course.subject,
       course_id: String(course.id),
-      topic: req.body.lang === 'sq' ? course.title_sq : course.title,
-      lang: req.body.lang === 'sq' ? 'sq' : 'mk',
+      topic: req.body.lang === 'sq' ? course.title_sq : req.body.lang === 'en' ? course.title_en : course.title,
+      lang: ['mk', 'sq', 'en'].includes(req.body.lang) ? req.body.lang : 'mk',
       level: course.level,
       grade: '1',
       duration: '30',
@@ -434,7 +439,7 @@ export function createApp({ db = createDb() } = {}) {
     limit(req, 'ai', 20, 60000);
     const { messages, lang } = req.body;
     if (
-      !['mk', 'sq'].includes(lang) ||
+      !['mk', 'sq', 'en'].includes(lang) ||
       !Array.isArray(messages) ||
       !messages.length ||
       messages.length > 12 ||
@@ -450,9 +455,32 @@ export function createApp({ db = createDb() } = {}) {
     );
   });
   app.patch('/api/profile', (req, res) => {
-    const { name, lang } = req.body;
-    if (!text(name, 2, 80) || !['mk', 'sq'].includes(lang)) fail(400, 'validation');
-    db.prepare('UPDATE users SET name=?,lang=? WHERE id=?').run(name.trim(), lang, req.user.id);
+    const { name, email, lang, student_id = '', avatar = '' } = req.body;
+    if (
+      !text(name, 2, 80) ||
+      !text(email, 3, 254) ||
+      !/^\S+@\S+\.\S+$/.test(email.trim()) ||
+      !['mk', 'sq', 'en'].includes(lang) ||
+      (student_id !== '' && !text(student_id, 1, 40)) ||
+      (avatar !== '' &&
+        (typeof avatar !== 'string' ||
+          avatar.length > 2_100_000 ||
+          !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(avatar)))
+    )
+      fail(400, 'validation');
+    const normalizedEmail = email.trim().toLowerCase();
+    if (
+      db.prepare('SELECT id FROM users WHERE email=? AND id<>?').get(normalizedEmail, req.user.id)
+    )
+      fail(409, 'email_exists');
+    db.prepare('UPDATE users SET name=?,email=?,lang=?,student_id=?,avatar=? WHERE id=?').run(
+      name.trim(),
+      normalizedEmail,
+      lang,
+      String(student_id).trim() || null,
+      avatar || null,
+      req.user.id,
+    );
     res.json({ ok: true });
   });
   app.patch('/api/users/:id', (req, res) => {
