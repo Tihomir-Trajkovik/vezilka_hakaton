@@ -26,6 +26,8 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { FloatingMessages } from './components/FloatingMessages';
+import { ReadinessGauge } from './components/ReadinessGauge';
 import {
   CourseArt,
   Empty,
@@ -41,6 +43,7 @@ import {
 import { displayDate } from './date';
 import { Courses, Library } from './pages/Courses';
 import { Chat, Learning, Progress } from './pages/Learning';
+import { Networking } from './pages/Networking';
 import { Generator, MaterialView } from './pages/Teaching';
 import { api, type Course, type Lang, type Material, type Snapshot, type User } from './types';
 const errors: Record<string, [string, string]> = {
@@ -134,6 +137,7 @@ export default function App() {
     ['materials', FileText, t('Библиотека', 'Biblioteka')],
     ['progress', ChartNoAxesCombined, t('Напредок и аналитика', 'Progresi dhe analiza')],
     ['chat', MessageCircle, t('Разговарај со AI', 'Bisedo me AI')],
+    ['network', Users, t('Мрежа и поврзување', 'Rrjeti dhe lidhjet')],
     ...(teacher
       ? [['users', Users, t('Ученици', 'Nxënësit')] as [string, typeof BookOpen, string]]
       : []),
@@ -476,7 +480,7 @@ export default function App() {
             >
               <Icon size={19} />
               {label}
-              {id === 'assistant' && <span className="new-badge">AI</span>}
+              {(id === 'assistant' || id === 'network') && <span className="new-badge">AI</span>}
             </button>
           ))}
         </nav>
@@ -722,6 +726,32 @@ export default function App() {
                   />
                 </section>
                 <aside className="right-rail">
+                  {!teacher && data.readiness && (
+                    <div className="panel readiness-card">
+                      <span className="eyebrow">
+                        <Target size={14} />
+                        {t('ИСПИТНА ПОДГОТВЕНОСТ', 'GATISHMËRIA PËR PROVIM')}
+                      </span>
+                      <ReadinessGauge
+                        percentage={data.readiness.overallReadiness}
+                        grade={data.readiness.predictedGrade}
+                        ready={data.readiness.readyForExam}
+                        assessed={data.readiness.assessedCourses > 0}
+                        size={128}
+                        t={t}
+                      />
+                      <div className="row between wrap">
+                        <button className="text-button" onClick={() => go('progress')}>
+                          {t('Детален мерач', 'Matësi detal')}
+                          <ArrowRight size={14} />
+                        </button>
+                        <button className="text-button" onClick={() => go('network')}>
+                          {t('Најди помош', 'Gjej ndihmë')}
+                          <ArrowRight size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <div className="panel insight">
                     <span className="eyebrow">
                       <Sparkles size={14} />
@@ -860,8 +890,36 @@ export default function App() {
                 <Library data={data} lang={lang} t={t} open={setSelectedMaterial} />
               </>
             ))}
-          {page === 'progress' && <Progress data={data} lang={lang} t={t} teacher={teacher} />}
-          {page === 'chat' && <Chat lang={lang} teacher={teacher} t={t} run={run} busy={busy} />}
+          {page === 'progress' && (
+            <Progress
+              data={data}
+              lang={lang}
+              t={t}
+              teacher={teacher}
+              onOpenNetwork={() => go('network')}
+            />
+          )}
+          {page === 'chat' && (
+            <Chat
+              lang={lang}
+              teacher={teacher}
+              courses={myCourses}
+              t={t}
+              run={run}
+              busy={busy}
+              onProfileChanged={refresh}
+            />
+          )}
+          {page === 'network' && (
+            <Networking
+              user={user}
+              lang={lang}
+              t={t}
+              run={run}
+              busy={busy}
+              onProfileSaved={refresh}
+            />
+          )}
           {page === 'users' && teacher && (
             <>
               <PageTitle
@@ -1007,6 +1065,7 @@ export default function App() {
           </footer>
         </main>
       </div>
+      <FloatingMessages user={user} lang={lang} t={t} onOpenNetworking={() => go('network')} />
       {toast && (
         <div className="toast" role="status">
           <Check size={18} />

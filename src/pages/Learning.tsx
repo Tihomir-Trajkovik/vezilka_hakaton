@@ -1,5 +1,22 @@
-import { ArrowUpRight, LoaderCircle, Send, Target } from 'lucide-react';
-import { useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  History,
+  LoaderCircle,
+  MessageSquarePlus,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ReadinessGauge } from '../components/ReadinessGauge';
 import {
   difficultyLabel,
   Empty,
@@ -10,7 +27,17 @@ import {
   type T,
 } from '../components/ui';
 import { displayDate } from '../date';
-import { api, type Lang, type Material, type Snapshot } from '../types';
+import {
+  api,
+  type ChatSessionSummary,
+  type Citation,
+  type Course,
+  type Lang,
+  type Material,
+  type ProfileSignals,
+  type Snapshot,
+} from '../types';
+
 export function Learning({
   data,
   lang,
@@ -50,7 +77,14 @@ export function Learning({
                 <span className="mini-icon green">
                   <Target />
                 </span>
-                <span className="badge green">{difficultyLabel(topic.difficulty, t)}</span>
+                <div className="row">
+                  {topic.attempts > 0 && topic.predictedGrade && (
+                    <span className={'badge ' + (topic.readyForExam ? 'green' : 'peach')}>
+                      {t('Оценка', 'Nota')}: {topic.predictedGrade}/10
+                    </span>
+                  )}
+                  <span className="badge green">{difficultyLabel(topic.difficulty, t)}</span>
+                </div>
               </div>
               <h2>{lang === 'mk' ? topic.title : topic.title_sq}</h2>
               <p>
@@ -139,13 +173,16 @@ export function Progress({
   lang,
   t,
   teacher,
+  onOpenNetwork,
 }: {
   data: Snapshot;
   lang: Lang;
   t: T;
   teacher: boolean;
+  onOpenNetwork?: () => void;
 }) {
   const results = [...data.attempts].reverse().slice(-12);
+  const readiness = data.readiness;
   return (
     <>
       <PageTitle
@@ -157,11 +194,57 @@ export function Progress({
                 'Ndiqni suksesin e nxënësve në kurset tuaja.',
               )
             : t(
-                'Погледни колку далеку стигна — и каде одиш понатаму.',
-                'Shiko sa larg ke arritur — dhe ku do të shkosh më tej.',
+                'Погледни ја твојата испитна подготвеност со прогнозирана оценка пред самиот испит.',
+                'Shiko gatishmërinë tënde për provim me notë të parashikuar para provimit.',
               )
         }
       />
+
+      {!teacher && readiness && (
+        <div className="panel readiness-hero spaced">
+          <ReadinessGauge
+            percentage={readiness.overallReadiness}
+            grade={readiness.predictedGrade}
+            ready={readiness.readyForExam}
+            assessed={readiness.assessedCourses > 0}
+            t={t}
+          />
+          <div className="readiness-hero-copy">
+            <span className="eyebrow">
+              {t('МЕРАЧ НА ИСПИТНА ПОДГОТВЕНОСТ', 'MATËSI I GATISHMËRISË PËR PROVIM')}
+            </span>
+            <h2>
+              {readiness.assessedCourses === 0
+                ? t(
+                    'Започни со квиз за проценка на подготвеноста',
+                    'Fillo me një kuiz për vlerësimin e gatishmërisë',
+                  )
+                : readiness.readyForExam
+                  ? t(
+                      `Подготвен си за испит (${readiness.overallReadiness}% · оценка ${readiness.predictedGrade}/10)`,
+                      `Je gati për provim (${readiness.overallReadiness}% · nota ${readiness.predictedGrade}/10)`,
+                    )
+                  : t(
+                      `Потребна е дополнителна подготовка (${readiness.overallReadiness}%)`,
+                      `Nevojitet përgatitje shtesë (${readiness.overallReadiness}%)`,
+                    )}
+            </h2>
+            <p className="muted">
+              {t(
+                'Оценките се пресметуваат директно според наставните квизови и прашањата од твоите професори, за однапред да знаеш каде стоиш.',
+                'Notat llogariten drejtpërdrejt sipas kuizeve dhe pyetjeve të mësuesve, që të dish paraprakisht ku gjendesh.',
+              )}
+            </p>
+            {onOpenNetwork && (
+              <button className="button secondary" onClick={onOpenNetwork}>
+                <Users size={16} />
+                {t('Најди врсник или наставник за помош', 'Gjej bashkëmoshatar ose mësues për ndihmë')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="analytics-grid">
         <div className="panel">
           <SectionTitle title={t('Резултати низ времето', 'Rezultatet me kalimin e kohës')} />
@@ -199,12 +282,15 @@ export function Progress({
           )}
         </div>
         <div className="panel">
-          <SectionTitle title={t('Совладаност по предмет', 'Zotërimi sipas lëndës')} />
+          <SectionTitle title={t('Совладаност и прогноза по предмет', 'Zotërimi dhe parashikimi sipas lëndës')} />
           {data.topics.map((topic) => (
             <div className="mastery" key={topic.course_id}>
               <div className="row between">
                 <b>{lang === 'mk' ? topic.title : topic.title_sq}</b>
-                <b>{topic.score}%</b>
+                <b>
+                  {topic.score}%{' '}
+                  {topic.attempts > 0 && topic.predictedGrade ? `· ${topic.predictedGrade}/10` : ''}
+                </b>
               </div>
               <div className="progress-track">
                 <i style={{ width: topic.score + '%' }} />
@@ -213,7 +299,7 @@ export function Progress({
                 {!topic.attempts
                   ? t('Нема резултати', 'Pa rezultate')
                   : topic.score >= 85
-                    ? t('Силна страна', 'Pikë e fortë')
+                    ? t('Силна страна · Подготвен за испит', 'Pikë e fortë · Gati për provim')
                     : topic.score < 60
                       ? t('Потребно е вежбање', 'Nevojitet praktikë')
                       : t('Добар напредок', 'Progres i mirë')}{' '}
@@ -263,32 +349,104 @@ export function Progress({
   );
 }
 
+type ChatMessage = {
+  role: string;
+  content: string;
+  source?: string;
+  groundingStatus?: 'grounded' | 'partial' | 'beyond_curriculum';
+  citations?: Citation[];
+  profileSignals?: ProfileSignals;
+};
+
 export function Chat({
   lang,
   teacher,
+  courses,
   t,
   run,
   busy,
+  onProfileChanged,
 }: {
   lang: Lang;
   teacher: boolean;
+  courses: Course[];
   t: T;
   run: Run;
   busy: boolean;
+  onProfileChanged?: () => Promise<void>;
 }) {
-  const [messages, setMessages] = useState<{ role: string; content: string; source?: string }[]>(
-      [],
-    ),
-    [input, setInput] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sessions, setSessions] = useState<ChatSessionSummary[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
+  const [input, setInput] = useState('');
+  const [courseId, setCourseId] = useState<string>('');
+  const [mode, setMode] = useState<'socratic' | 'direct'>('socratic');
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+
+  const loadSessions = async () => {
+    try {
+      const list = await api<ChatSessionSummary[]>('/chat/sessions');
+      setSessions(list);
+    } catch {}
+  };
+
+  useEffect(() => {
+    loadSessions();
+  }, []);
+
+  const openSession = (sessionId: number) =>
+    run(async () => {
+      const data = await api<{ session: ChatSessionSummary; messages: ChatMessage[] }>(
+        `/chat/sessions/${sessionId}`,
+      );
+      setActiveSessionId(data.session.id);
+      setMessages(data.messages || []);
+      setCourseId(data.session.course_id ? String(data.session.course_id) : '');
+      setMode(data.session.mode === 'direct' ? 'direct' : 'socratic');
+      setExpanded({});
+    });
+
+  const startNewChat = () => {
+    setActiveSessionId(null);
+    setMessages([]);
+    setExpanded({});
+    setInput('');
+  };
+
+  const deleteSession = (sessionId: number) =>
+    run(async () => {
+      await api(`/chat/sessions/${sessionId}`, undefined, 'DELETE');
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      if (activeSessionId === sessionId) {
+        startNewChat();
+      }
+    });
+
   const send = (message: string) => {
     if (!message.trim()) return;
     run(async () => {
-      const next = [...messages, { role: 'user', content: message }];
+      const next: ChatMessage[] = [...messages, { role: 'user', content: message }];
       setMessages(next);
       setInput('');
       try {
-        const result = await api('/chat', { messages: next.slice(-12), lang });
+        const result = await api('/chat', {
+          messages: next.slice(-12).map(({ role, content }) => ({ role, content })),
+          lang,
+          course_id: courseId ? Number(courseId) : undefined,
+          mode,
+          session_id: activeSessionId ?? undefined,
+        });
+        if (result.sessionId) setActiveSessionId(result.sessionId);
         setMessages([...next, { role: 'assistant', ...result }]);
+        await loadSessions();
+        if (
+          result.profileSignals?.detectedInterests?.length ||
+          result.profileSignals?.detectedHelpNeeds?.length ||
+          result.profileSignals?.beyondCurriculumTopics?.length ||
+          result.profileSignals?.updatedProfileSummary
+        ) {
+          await onProfileChanged?.();
+        }
       } catch (e) {
         setMessages(messages);
         setInput(message);
@@ -296,16 +454,94 @@ export function Chat({
       }
     });
   };
+
+  const renderGrounding = (status?: ChatMessage['groundingStatus']) => {
+    if (!status) return null;
+    if (status === 'grounded') {
+      return (
+        <span className="grounding-pill grounded">
+          <CheckCircle2 size={13} />
+          {t('Поткрепено со наставна програма', 'Mbështetur në programin mësimor')}
+        </span>
+      );
+    }
+    if (status === 'beyond_curriculum') {
+      return (
+        <span className="grounding-pill beyond">
+          <Sparkles size={13} />
+          {t(
+            'Надвор од програма · Сигнал за напредно менторство',
+            'Jashtë programit · Sinjal për mentorim të avancuar',
+          )}
+        </span>
+      );
+    }
+    return (
+      <span className="grounding-pill partial">
+        <AlertTriangle size={13} />
+        {t('Делумно поткрепено', 'Pjesërisht e mbështetur')}
+      </span>
+    );
+  };
+
   return (
     <>
       <PageTitle
-        title={t('Добро прашање менува сè.', 'Një pyetje e mirë ndryshon gjithçka.')}
+        title={t('Доверлив AI Тутор за твојата програма.', 'Tutor AI i besueshëm për programin tënd.')}
         sub={t(
-          'Простор за идеи, објаснувања и нови перспективи.',
-          'Hapësirë për ide, shpjegime dhe këndvështrime të reja.',
+          'Одговорите се потпираат на наставните материјали со цитати и автоматски го градат твојот профил за вмрежување.',
+          'Përgjigjet mbështeten në materialet mësimore me citime dhe ndërtojnë automatikisht profilin tënd për rrjetëzim.',
         )}
       />
-      <div className="panel chat-panel">
+
+      <div className="panel tutor-toolbar spaced">
+        <div className="row wrap">
+          <div className="row">
+            <BookOpen size={16} />
+            <select
+              aria-label={t('Фокус на курс', 'Fokusi i kursit')}
+              value={courseId}
+              onChange={(e) => setCourseId(e.target.value)}
+              className="compact-select"
+            >
+              <option value="">{t('Сите мои курсеви', 'Të gjitha kurset e mia')}</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {lang === 'mk' ? c.title : c.title_sq}
+                </option>
+              ))}
+            </select>
+          </div>
+          {!teacher && (
+            <div className="mode-switch">
+              <button
+                type="button"
+                className={mode === 'socratic' ? 'active' : ''}
+                onClick={() => setMode('socratic')}
+              >
+                {t('Сократовски тутор', 'Tutor Sokratik')}
+              </button>
+              <button
+                type="button"
+                className={mode === 'direct' ? 'active' : ''}
+                onClick={() => setMode('direct')}
+              >
+                {t('Директен водич', 'Udhëzues direkt')}
+              </button>
+            </div>
+          )}
+        </div>
+        <span className="trust-note">
+          <ShieldCheck size={15} />
+          {t(
+            'Цитирани наставни извори + автоматско вмрежување',
+            'Burime të cituara mësimore + rrjetëzim automatik',
+          )}
+        </span>
+      </div>
+
+      <div className="chat-workspace">
+        <div className="panel chat-panel">
         <div className="chat-messages" aria-live="polite">
           {!messages.length ? (
             <div className="chat-welcome">
@@ -313,8 +549,8 @@ export function Chat({
               <h2>{t('Што ќе истражуваме денес?', 'Çfarë do të eksplorojmë sot?')}</h2>
               <p>
                 {t(
-                  'Прашај слободно. Љубопитноста е секогаш добредојдена.',
-                  'Pyet lirisht. Kureshtja është gjithmonë e mirëpritur.',
+                  'Прашај за материјалот од часот или сподели интерес надвор од програмата за AI препораки.',
+                  'Pyet për materialin e orës ose ndaj një interes jashtë programit për rekomandime AI.',
                 )}
               </p>
               <div className="suggestion-grid">
@@ -328,10 +564,14 @@ export function Chat({
                     ]
                   : [
                       t(
-                        'Дај ми насока за решавање равенки.',
-                        'Më jep një udhëzim për zgjidhjen e ekuacioneve.',
+                        'Дај ми насока за решавање квадратни равенки без веднаш да го кажеш решението.',
+                        'Më jep një udhëzim për ekuacionet kuadratike pa ma dhënë menjëherë zgjidhjen.',
                       ),
-                      t('Објасни ми ги програмските циклуси.', 'Më shpjego ciklet në programim.'),
+                      t('Објасни ми ги циклусите во Python со пример.', 'Më shpjego ciklet në Python me shembull.'),
+                      t(
+                        'Сакам да научам повеќе надвор од програмата: како работат Трансформери и машинско учење? Инаку обожавам роботика и дронови!',
+                        'Dua të mësoj jashtë programit: si funksionojnë Transformers dhe machine learning? Më pëlqen shumë robotika!',
+                      ),
                     ]
                 ).map((s) => (
                   <button key={s} onClick={() => send(s)} disabled={busy}>
@@ -342,24 +582,99 @@ export function Chat({
               </div>
             </div>
           ) : (
-            messages.map((m, i) => (
-              <div key={i} className={'chat-message ' + m.role}>
-                <span className="avatar small">{m.role === 'assistant' ? '✳' : '↗'}</span>
-                <div>
-                  {m.source && (
-                    <span className="eyebrow">
-                      {m.source === 'demo' ? t('ДЕМО ОДГОВОР', 'PËRGJIGJE DEMO') : 'QWEN AI'}
-                    </span>
-                  )}
-                  <Formatted text={m.content} />
+            messages.map((m, i) => {
+              const citations = m.citations || [];
+              const signals = m.profileSignals || {};
+              const hasSignals =
+                (signals.detectedInterests?.length || 0) +
+                  (signals.detectedHelpNeeds?.length || 0) +
+                  (signals.beyondCurriculumTopics?.length || 0) >
+                  0 || Boolean(signals.updatedProfileSummary);
+              return (
+                <div key={i} className={'chat-message ' + m.role}>
+                  <span className="avatar small">{m.role === 'assistant' ? '✳' : '↗'}</span>
+                  <div className="chat-bubble-body">
+                    {m.role === 'assistant' && (
+                      <div className="row wrap chat-meta-row">
+                        {m.source && (
+                          <span className="eyebrow">
+                            {m.source === 'demo' ? t('ДЕМО ОДГОВОР', 'PËRGJIGJE DEMO') : 'QWEN AI'}
+                          </span>
+                        )}
+                        {renderGrounding(m.groundingStatus)}
+                      </div>
+                    )}
+                    <Formatted text={m.content} />
+
+                    {m.role === 'assistant' && citations.length > 0 && (
+                      <div className="citations-box">
+                        <button
+                          type="button"
+                          className="text-button"
+                          onClick={() =>
+                            setExpanded((prev) => ({ ...prev, [i]: !prev[i] }))
+                          }
+                        >
+                          <BookOpen size={14} />
+                          {t('Цитирани наставни извори', 'Burime të cituara mësimore')} (
+                          {citations.length})
+                          {expanded[i] ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                        </button>
+                        {expanded[i] && (
+                          <div className="citations-list">
+                            {citations.map((c, idx) => (
+                              <div className="citation-item" key={idx}>
+                                <div className="row between">
+                                  <b>
+                                    {c.courseTitle} — {c.title}
+                                  </b>
+                                  <small>{Math.round((c.similarity || 0) * 100)}%</small>
+                                </div>
+                                <p>{c.excerpt}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {m.role === 'assistant' && hasSignals && (
+                      <div className="profile-signal-bar">
+                        <span className="signal-title">
+                          <Sparkles size={13} />
+                          {t('AI профилот за вмрежување е ажуриран:', 'Profili AI i rrjetëzimit u përditësua:')}
+                        </span>
+                        {signals.updatedProfileSummary && (
+                          <p className="signal-summary">“{signals.updatedProfileSummary}”</p>
+                        )}
+                        <div className="tag-list">
+                          {(signals.detectedInterests || []).map((tag) => (
+                            <span className="tag-chip" key={'i-' + tag}>
+                              ♥ {tag}
+                            </span>
+                          ))}
+                          {(signals.detectedHelpNeeds || []).map((tag) => (
+                            <span className="tag-chip" key={'h-' + tag}>
+                              ? {tag}
+                            </span>
+                          ))}
+                          {(signals.beyondCurriculumTopics || []).map((tag) => (
+                            <span className="tag-chip accent" key={'b-' + tag}>
+                              ★ {tag}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
           {busy && (
             <div className="row muted">
               <LoaderCircle size={18} className="spin" />
-              {t('Размислуваме…', 'Po mendojmë…')}
+              {t('Размислуваме и проверуваме наставни извори…', 'Po mendojmë dhe po kontrollojmë burimet…')}
             </div>
           )}
         </div>
@@ -388,10 +703,76 @@ export function Chat({
         </form>
         <small className="chat-disclaimer">
           {t(
-            'AI може да направи грешки. Проверете ги важните информации.',
-            'AI mund të bëjë gabime. Verifikoni informacionet e rëndësishme.',
+            'AI може да направи грешки. Проверете ги цитираните наставни извори.',
+            'AI mund të bëjë gabime. Verifikoni burimet e cituara mësimore.',
           )}
         </small>
+        </div>
+
+        {/* Right-side saved conversations sidebar */}
+        <aside className="panel chat-history-sidebar">
+          <div className="row between">
+            <h3 className="chat-history-title">
+              <History size={16} />
+              {t('Зачувани разговори', 'Biseda të ruajtura')}
+            </h3>
+            <button
+              type="button"
+              className="button secondary chat-new-btn"
+              disabled={busy}
+              onClick={startNewChat}
+            >
+              <MessageSquarePlus size={15} />
+              {t('Нов', 'E re')}
+            </button>
+          </div>
+          {!sessions.length ? (
+            <p className="muted chat-history-empty">
+              {t(
+                'Секој разговор со AI туторот автоматски се зачувува тука за лесен преглед.',
+                'Çdo bisedë me tutorin AI ruhet automatikisht këtu për rishikim të lehtë.',
+              )}
+            </p>
+          ) : (
+            <div className="chat-history-list">
+              {sessions.map((s) => {
+                const isActive = s.id === activeSessionId;
+                const courseLabel = lang === 'mk' ? s.course_title : s.course_title_sq;
+                return (
+                  <div
+                    key={s.id}
+                    className={'chat-history-item ' + (isActive ? 'active' : '')}
+                  >
+                    <button
+                      type="button"
+                      className="chat-history-open"
+                      disabled={busy}
+                      onClick={() => openSession(s.id)}
+                    >
+                      <b>{s.title}</b>
+                      <small className="muted">
+                        {courseLabel ? `${courseLabel} · ` : ''}
+                        {s.message_count} {t('пораки', 'mesazhe')} ·{' '}
+                        {new Date(s.updated_at).toLocaleDateString(
+                          lang === 'mk' ? 'mk-MK' : 'sq-AL',
+                        )}
+                      </small>
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button chat-history-del"
+                      aria-label={t('Избриши разговор', 'Fshi bisedën')}
+                      disabled={busy}
+                      onClick={() => deleteSession(s.id)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </aside>
       </div>
     </>
   );

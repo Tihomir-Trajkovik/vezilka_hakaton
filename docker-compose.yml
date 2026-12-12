@@ -1,0 +1,20 @@
+services:
+  web:
+    build: .
+    cpus: 1.5
+    mem_limit: 1536m
+    environment:
+      - HOST=0.0.0.0
+      - PORT=3001
+      - DATABASE_PATH=/app/data/eduai.sqlite
+      - COOKIE_SECURE=true
+      - LITELLM_BASE_URL=${LITELLM_BASE_URL:-https://litellm.vezilka.ai/v1}
+      - LITELLM_API_KEY=${LITELLM_API_KEY}
+      - QWEN_MODEL=${QWEN_MODEL}
+    volumes:
+      - ./.stack-data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

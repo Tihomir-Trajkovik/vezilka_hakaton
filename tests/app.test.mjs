@@ -335,3 +335,163 @@ test('SQLite preserves saved data when the connection is reopened', () => {
     }
   }
 });
+
+test('grounded tutor chat returns citations and updates living student profile', async () => {
+  const res = await request('student', '/chat', {
+    lang: 'mk',
+    mode: 'socratic',
+    messages: [
+      {
+        role: 'user',
+        content:
+          'Не ми е јасно со циклуси во Python, а сакам да научам повеќе надвор од програмата за Трансформери, а инаку сакам дронови и музика!',
+      },
+    ],
+  });
+  assert.equal(res.status, 200);
+  assert.ok(['grounded', 'partial', 'beyond_curriculum'].includes(res.body.groundingStatus));
+  assert.ok(Array.isArray(res.body.citations));
+  assert.ok(res.body.profileSignals.detectedInterests.includes('Музика'));
+  assert.ok(res.body.profileSignals.detectedHelpNeeds.includes('Циклуси во Python'));
+  assert.ok(res.body.profileSignals.beyondCurriculumTopics.includes('Трансформери и LLM'));
+  assert.ok(typeof res.body.profileSignals.updatedProfileSummary === 'string');
+
+  const profile = (await request('student', '/network/profile')).body;
+  assert.ok(profile.interests.includes('Музика'));
+  assert.ok(profile.help_needs.includes('Циклуси во Python'));
+  assert.ok(profile.beyond_curriculum.includes('Трансформери и LLM'));
+  assert.ok(profile.profile_summary.length > 15);
+  assert.ok(profile.summary_updated_at);
+
+  const edited = await request(
+    'student',
+    '/network/profile',
+    { profile_summary: 'Сакам роботика и практични примери за Python.' },
+    'PATCH',
+  );
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.profile_summary, 'Сакам роботика и практични примери за Python.');
+});
+
+test('AI networking computes 4-way matches, respects privacy opt-in, and supports direct messaging', async () => {
+  const state = (await request('student', '/state')).body;
+  assert.ok(state.readiness);
+  assert.equal(typeof state.readiness.overallReadiness, 'number');
+  assert.ok(state.readiness.predictedGrade >= 5 && state.readiness.predictedGrade <= 10);
+
+  const matchRes = await request('student', '/network/matches');
+  assert.equal(matchRes.status, 200);
+  const types = new Set(matchRes.body.matches.map((m) => m.matchType));
+  assert.ok(types.has('peer_help'));
+  assert.ok(types.has('shared_interest'));
+  assert.ok(types.has('teacher_support'));
+  assert.ok(types.has('teacher_advanced'));
+
+  const topMatch = matchRes.body.matches[0];
+  const draft = await request('student', '/network/draft-intro', {
+    to_user_id: topMatch.targetUser.id,
+    match_type: topMatch.matchType,
+    reason: topMatch.reasonMk,
+    lang: 'mk',
+  });
+  assert.equal(draft.status, 200);
+  assert.ok(draft.body.message.length > 10);
+
+  const conn = await request('student', '/network/connections', {
+    to_user_id: topMatch.targetUser.id,
+    match_type: topMatch.matchType,
+    reason: topMatch.reasonMk,
+    initial_message: draft.body.message,
+  });
+  assert.equal(conn.status, 201);
+
+  const msgs = await request('student', `/network/connections/${conn.body.id}/messages`);
+  assert.equal(msgs.status, 200);
+  assert.equal(msgs.body.length, 1);
+
+  // Non-participant cannot read direct messages
+  assert.equal(
+    (await request('otherTeacher', `/network/connections/${conn.body.id}/messages`)).status,
+    403,
+  );
+});
+
+test('chat conversations are saved per user, reloadable, isolated, and deletable', async () => {
+  const first = await request('student', '/chat', {
+    lang: 'mk',
+    course_id: 2,
+    messages: [{ role: 'user', content: 'Објасни ми for циклуси во Python.' }],
+  });
+  assert.equal(first.status, 200);
+  assert.ok(first.body.sessionId);
+
+  const second = await request('student', '/chat', {
+    lang: 'mk',
+    course_id: 2,
+    session_id: first.body.sessionId,
+    messages: [
+      { role: 'user', content: 'Објасни ми for циклуси во Python.' },
+      { role: 'assistant', content: first.body.content },
+      { role: 'user', content: 'Може ли уште еден пример со range?' },
+    ],
+  });
+  assert.equal(second.status, 200);
+  assert.equal(second.body.sessionId, first.body.sessionId);
+
+  const list = await request('student', '/chat/sessions');
+  assert.equal(list.status, 200);
+  const saved = list.body.find((s) => s.id === first.body.sessionId);
+  assert.ok(saved);
+  assert.equal(saved.message_count, 4);
+
+  const detail = await request('student', `/chat/sessions/${first.body.sessionId}`);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.messages.length, 4);
+
+  // Another user cannot access or delete someone else's saved chat
+  assert.equal(
+    (await request('otherTeacher', `/chat/sessions/${first.body.sessionId}`)).status,
+    403,
+  );
+  assert.equal(
+    (await request('otherTeacher', `/chat/sessions/${first.body.sessionId}`, undefined, 'DELETE'))
+      .status,
+    403,
+  );
+
+  // Owner can delete their saved chat
+  assert.equal(
+    (await request('student', `/chat/sessions/${first.body.sessionId}`, undefined, 'DELETE')).status,
+    200,
+  );
+  assert.equal((await request('student', `/chat/sessions/${first.body.sessionId}`)).status, 404);
+});
+
+test('direct messages track unread counts for recipient and clear on read', async () => {
+  // Student messages teacher (id=1)
+  const conn = await request('student', '/network/connections', {
+    to_user_id: 1,
+    match_type: 'teacher_support',
+    reason: 'Need extra pointers on math',
+    initial_message: 'Здраво професорке, може ли кратко објаснување?',
+  });
+  assert.equal(conn.status, 201);
+
+  // Sender sees 0 unread; recipient (teacher) sees >= 1 unread
+  const sConns = (await request('student', '/network/connections')).body;
+  const sItem = sConns.find((c) => c.id === conn.body.id);
+  assert.equal(sItem.unread_count, 0);
+
+  const tConns = (await request('teacher', '/network/connections')).body;
+  const tItem = tConns.find((c) => c.id === conn.body.id);
+  assert.ok(tItem.unread_count >= 1);
+  assert.equal(tItem.last_sender_id, 2);
+
+  // Opening with mark_read=1 clears recipient's unread count
+  const readMsgs = await request('teacher', `/network/connections/${conn.body.id}/messages?mark_read=1`);
+  assert.equal(readMsgs.status, 200);
+  const tAfter = (await request('teacher', '/network/connections')).body.find(
+    (c) => c.id === conn.body.id,
+  );
+  assert.equal(tAfter.unread_count, 0);
+});

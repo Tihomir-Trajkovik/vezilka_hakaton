@@ -8,3 +8,5 @@ node-v*-win-x64/
 .npm-cache/
 test-results/
 eduai-source.zip
+
+.stack-data/
